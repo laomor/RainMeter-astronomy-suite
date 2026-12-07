@@ -1,1430 +1,1995 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Position Simulator · 位置模拟</title>
-<style>
-  :root{
-    --sun:#FFD700;
-    --moon:#1E90FF;
-    --ink:rgba(255,255,255,.92);
-    --ink-dim:rgba(255,255,255,.55);
-    --warn:#f0a13a;
-  }
-  *{box-sizing:border-box;}
-  html,body{margin:0;height:100%;}
-  body{
-    background:#05070d;
-    background-image:radial-gradient(120% 90% at 50% 0%, #131c33 0%, #05070d 62%);
-    color:var(--ink);
-    font-family:"Trebuchet MS","Microsoft YaHei",system-ui,sans-serif;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    padding:32px 18px;
-  }
-  .app{width:100%;max-width:660px;}
-  .head{display:flex;align-items:baseline;gap:10px;margin:0 4px 14px;}
-  .head h1{font-size:19px;margin:0;letter-spacing:.5px;}
-  .head span{font-size:12px;color:var(--ink-dim);letter-spacing:.5px;}
+<!DOCTYPE html>                                         <!-- 声明这是 HTML5 文档 -->
+<html lang="zh-CN">                                     <!-- 根元素，语言为简体中文 -->
+<head>                                                   <!-- 文档元信息区 -->
+  <meta charset="utf-8">                                <!-- 字符编码为 UTF-8，中文不乱码 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">  <!-- 移动端视口：宽度跟设备、初始缩放 1:1 -->
+  <title>位置模拟</title>                                <!-- 浏览器标签页显示的标题 -->
 
-  .stage{
-    position:relative;
-    border-radius:12px;
-    border:1px solid rgba(255,255,255,.07);
-    background:linear-gradient(180deg,#121c33 0%,#0a1120 100%);
-    box-shadow:0 18px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04);
-    overflow:hidden;
-  }
-  canvas{display:block;width:100%;height:auto;}
-
-  .bar{
-    display:flex;align-items:center;gap:10px;
-    margin-top:16px;
-    padding:0 2px;
-  }
-  .btn{
-    appearance:none;
-    border:1px solid rgba(255,255,255,.12);
-    background:rgba(255,255,255,.05);
-    color:var(--ink);
-    border-radius:8px;
-    height:34px;
-    padding:0 13px;
-    font:inherit;font-size:13px;
-    cursor:pointer;
-  }
-  .btn:hover{background:rgba(255,255,255,.1);}
-  .btn.primary{min-width:74px;}
-
-  .scrub{
-    -webkit-appearance:none;appearance:none;
-    flex:1;height:4px;border-radius:2px;
-    background:rgba(255,255,255,.14);
-    outline:none;
-  }
-  .scrub::-webkit-slider-thumb{
-    -webkit-appearance:none;width:15px;height:15px;border-radius:50%;
-    background:var(--ink);border:none;cursor:pointer;
-    box-shadow:0 0 0 1px rgba(0,0,0,.5);
-  }
-  .scrub::-moz-range-thumb{
-    width:15px;height:15px;border-radius:50%;background:var(--ink);
-    border:none;cursor:pointer;
-  }
-
-  .clock{
-    font-variant-numeric:tabular-nums;
-    font-size:13px;color:var(--ink-dim);
-    white-space:nowrap;min-width:104px;text-align:right;
-  }
-
-  .readout{
-    display:flex;gap:26px;flex-wrap:wrap;
-    margin:14px 2px 0;
-    font-size:12.5px;color:var(--ink-dim);
-  }
-  .readout b{color:var(--ink);font-weight:600;}
-  .readout i{font-style:normal;font-variant-numeric:tabular-nums;}
-  /* 观测点：两个输入框，和面板里的读数一一对应 */
-  .obs{
-    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
-    margin:13px 2px 0;font-size:11.5px;color:var(--ink-dim);
-  }
-  .obs label{display:flex;align-items:center;gap:5px;}
-  .obs input{
-    width:68px;height:26px;padding:0 7px;
-    border:1px solid rgba(255,255,255,.12);border-radius:6px;
-    background:rgba(255,255,255,.05);color:var(--ink);
-    font:inherit;font-size:12px;text-align:right;
-    font-variant-numeric:tabular-nums;
-  }
-  .obs input:focus{
-    outline:none;
-    border-color:rgba(255,215,0,.45);
-    background:rgba(255,215,0,.07);
-  }
-  .obs-src{margin-left:auto;font-size:11px;color:rgba(255,255,255,.42);white-space:nowrap;}
-  .obs-src.warn{color:rgba(240,161,58,.8);}
-
-  .spd{
-    display:flex;align-items:center;gap:6px;flex-wrap:wrap;
-    margin:12px 2px 0;font-size:11px;color:rgba(255,255,255,.4);
-  }
-  .spd-b{
-    appearance:none;border:1px solid rgba(255,255,255,.12);
-    background:rgba(255,255,255,.04);color:rgba(255,255,255,.6);
-    border-radius:6px;height:24px;padding:0 9px;
-    font:inherit;font-size:11px;cursor:pointer;
-    font-variant-numeric:tabular-nums;
-  }
-  .spd-b:hover{background:rgba(255,255,255,.1);}
-  .spd-b.on{
-    border-color:rgba(255,215,0,.5);color:#FFD700;
-    background:rgba(255,215,0,.09);
-  }
-  .note{
-    margin:18px 4px 0;font-size:11.5px;line-height:1.7;color:rgba(255,255,255,.38);
-  }
-
-  /* ——— 1280×800 全屏面板：画布铺满、去掉标题带、控件浮在底部 ——— */
-  html,body{height:100%;margin:0;overflow:hidden;}
-  body{display:block;padding:0;background:#05070d;}
-  .app{position:fixed;inset:0;width:auto;max-width:none;}
-  .stage{
-    /* 让开底部控件条：原来 inset:0 会让画布比可用高度多出约 90px，
-       下半截其实一直藏在控件条下面（−60° 以下全被吞掉）。 */
-    /* 始终铺满整屏：底部那条控件条改成"压在天空上"。
-       这样收起控件条时只是揭开一条本来就在画的天空，画布尺寸不变、图也不用重新适配。 */
-    position:absolute;inset:0;
-    border:0;border-radius:0;box-shadow:none;
-    background:#070b14;
-  }
-  #cv{display:block;width:100%;height:100%;}
-  /* 标记层：单独一张画布，压在读数卡之上。日月圆点永远看得见，不会被面板玻璃糊掉 */
-  #mk{position:absolute;left:0;top:0;width:100%;height:100%;z-index:4;pointer-events:none;}
-
-  /* ——— 读数卡：一块贴在天上的玻璃 ———
-     层次自上而下收窄：状态词 26 > 高度 21 > 直射 16 > 升落 12.5 > 观测点 12.5/10.5。
-     日月各配一个和画面同色的圆点，把卡和下面的图绑成一套。
-     三列宽度收在变量里，行与下面缩进的附注共用同一份，改列宽只改一处。 */
-  .info{
-    --c1:46px; --c2:36px; --cg:9px;  --c4:50px;
-    position:absolute;left:24px;top:22px;z-index:3;
-    width:300px;padding:11px 14px 9px;
-    background:linear-gradient(165deg, rgba(17,24,38,.82) 0%, rgba(8,12,20,.74) 100%);
-    border:1px solid rgba(150,180,225,.13);
-    border-radius:14px;
-    box-shadow:0 16px 44px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
-    backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%);
-    color:#8e97a5;font-size:11.5px;
-    font-variant-numeric:tabular-nums;      /* 数字等宽，时刻跳秒也不会左右抖 */
-    pointer-events:none;
-  }
-  /* 卡头：小字"此刻" + 青绿状态词，右端日子时辰贴着底边对齐 */
-  .info .hd{display:flex;align-items:flex-end;gap:9px;padding-bottom:7px;}
-  .info .kk{font-size:9px;letter-spacing:2px;color:rgba(255,255,255,.32);}
-  .info .hd b{font-size:20px;line-height:1;letter-spacing:.8px;font-weight:700;color:#3ff0c0;}
-  .info .hd .t{margin-left:auto;font-size:10.5px;letter-spacing:.4px;color:rgba(255,255,255,.48);}
-
-  /* 主体行：谁 / 升还是降 / 高度 / 直射（靠右），四条竖线一眼到底 */
-  .info .row{
-    display:grid;grid-template-columns:var(--c1) var(--c2) 1fr var(--c4);
-    column-gap:var(--cg);align-items:center;padding-top:6px;
-  }
-  .info .who{display:flex;align-items:center;gap:6px;font-size:12px;color:#e8edf5;letter-spacing:.3px;}
-  .info .dot{width:6px;height:6px;border-radius:50%;flex:none;}
-  .info .d-sun{background:#FFD700;box-shadow:0 0 9px rgba(255,215,0,.55);}
-  .info .d-moon{background:#1E90FF;box-shadow:0 0 9px rgba(30,144,255,.55);}
-  .info .st{font-size:11px;letter-spacing:.6px;color:rgba(255,255,255,.6);}
-
-  /* 表头：高度 / 直射 的标签只在这里出现一次，数值行上不再挂小字。
-     这样"太阳 上升 10.8° 172°"真的是一条线，左边不会短半行。 */
-  .info .row.th2{padding-top:7px;padding-bottom:0;}
-  /* 表头比数值小一半，字形边距也跟着差几个像素：左补 3px、右收 1.5px，
-     让"高度"的左沿和 10.8 的左沿、"直射"的右沿和 172° 的右沿落在同一条竖线上 */
-  .info .thk{padding-left:2.5px;font-size:9px;letter-spacing:1.2px;color:rgba(255,255,255,.28);}
-  .info .thk.r{padding-left:0;padding-right:1.2px;text-align:right;}
-
-  /* 数值块：一格只有一个数，靠字号分主次 */
-  .info .stat b{font-size:17.5px;font-weight:600;color:#fff;letter-spacing:.2px;white-space:nowrap;}
-  .info .stat.sm{text-align:right;}
-  .info .stat.sm b{font-size:13.5px;font-weight:500;color:rgba(255,255,255,.85);}
-
-  /* 升落：一行附注，缩进对齐到"高度"那一列.
-     三个槽位都定宽——标签 24、日期前缀 28、时分 38——所以前缀有无都不改变行宽 */
-  .info .ev{
-    padding:2px 0 0 calc(var(--c1) + var(--c2) + 2 * var(--cg));
-    font-size:11px;color:rgba(255,255,255,.52);white-space:nowrap;
-  }
-  .info .ev .lb{display:inline-block;width:19px;font-size:9px;letter-spacing:.2px;color:rgba(255,255,255,.34);}
-  .info .ev .d{display:inline-block;width:23px;text-align:right;font-size:9px;color:rgba(255,255,255,.34);}
-  .info .ev b{display:inline-block;width:31px;padding-left:4px;font-size:11px;font-weight:500;color:rgba(255,255,255,.86);}
-  .info .ev .sep{display:inline-block;width:15px;text-align:center;color:rgba(255,255,255,.2);}
-  .info .ev .evn{font-size:10px;letter-spacing:.4px;color:rgba(255,255,255,.5);}
-
-  /* 观测点：压成次级，前面一道细线把它和日月分开 */
-  .info .ft{
-    display:flex;align-items:baseline;gap:3px;
-    margin-top:8px;padding-top:7px;
-    border-top:1px solid rgba(255,255,255,.07);
-  }
-  .info .ft .kk{margin-right:6px;}
-  .info .ft .lb{font-size:9.5px;letter-spacing:.2px;color:rgba(255,255,255,.34);}
-  .info .ft b{font-size:11px;font-weight:500;color:rgba(255,255,255,.82);}
-  .info .src{margin-left:auto;font-size:9.5px;color:rgba(255,255,255,.3);}
-  .info .src.warn{color:rgba(240,161,58,.75);}
-
-  /* 控件条：常驻，不再淡出。看板要的是"随时能点",不是"先晃鼠标" */
-  .ui{
-    position:absolute;left:0;right:0;bottom:0;
-    height:96px;
-    transition:transform .26s ease;
-    padding:9px 26px 11px;
-    background:#05070d;
-    border-top:1px solid rgba(255,255,255,.06);
-    font-size:15px;
-  }
-  .ui .bar{margin:0;}
-  .ui .bar .btn{height:36px;padding:0 16px;font-size:14px;border-radius:9px;}
-  .ui .bar .scrub{height:5px;}
-  .ui .spd{margin:0 0 0 20px;font-size:13px;gap:8px;}
-  .ui .spd-b{height:28px;padding:0 11px;font-size:12.5px;border-radius:7px;}
-  /* 钉住是一个状态开关，配色沿用"选中"那一套（和倍速按钮一致） */
-  .ui .bar .btn.pin{padding:0 11px;font-size:13px;color:rgba(255,255,255,.55);}
-  .ui .bar .btn.pin.on{border-color:rgba(255,215,0,.5);color:#FFD700;background:rgba(255,215,0,.09);}
-  /* 没钉住时控件条滑下去，画布同时铺满整屏 —— 底下不会留一条黑边 */
-  body.bar-hidden .ui{transform:translateY(100%);}
-  .ui .obs{margin:9px 0 0;font-size:12.5px;gap:14px;}
-  .ui .obs input{width:96px;height:28px;font-size:13px;border-radius:7px;}
-  .ui .obs-k{font-size:10px;letter-spacing:2.4px;color:rgba(255,255,255,.3);margin-right:4px;}
-</style>
-</head>
-<body>
-<div class="app">
-
-  <div class="stage" id="stage">
-    <canvas id="cv"></canvas>
-    <canvas id="mk"></canvas>
-
-    <!-- 读数卡：一行一类信息，主体名对齐成一列，状态词在卡头 -->
-    <div class="info">
-      <div class="hd"><span class="kk">此刻</span><b id="word">—</b><span class="t" id="clock">—</span></div>
-
-      <div class="row th2"><span></span><span></span><span class="thk">高度</span><span class="thk r">直射</span></div>
-
-      <div class="row">
-        <span class="who"><span class="dot d-sun"></span>太阳</span>
-        <span class="st" id="sunState">—</span>
-        <span class="stat" id="sunH"></span>
-        <span class="stat sm" id="sunL"></span>
-      </div>
-      <div class="ev"><span id="sunA"></span><span id="sunB"></span></div>
-
-      <div class="row">
-        <span class="who"><span class="dot d-moon"></span>月亮</span>
-        <span class="st" id="moonState">—</span>
-        <span class="stat" id="moonH"></span>
-        <span class="stat sm" id="moonL"></span>
-      </div>
-      <div class="ev"><span id="moonA"></span><span id="moonB"></span></div>
-
-      <div class="ft">
-        <span class="kk">观测点</span>
-        <span id="obsTxt"></span>
-        <span class="src" id="obsSrc">—</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- 控件：常驻，不淡出 -->
-  <div class="ui" id="ui">
-    <div class="bar">
-      <button class="btn primary" id="play">▶ 播放</button>
-      <button class="btn" id="now">现在</button>
-      <button class="btn pin" id="pin" title="钉住控件条；关掉后鼠标停手 2.5 秒控件条自动滑下去">钉住</button>
-      <input class="scrub" id="scrub" type="range" min="0" max="1" step="60">
-      <span class="spd" id="spd">
-        <span>1 秒 =</span>
-        <button class="spd-b" data-s="2400" title="1 秒走 40 分钟">40 分</button>
-        <button class="spd-b" data-s="1800" title="1 秒走 30 分钟">30 分</button>
-        <button class="spd-b" data-s="1200" title="1 秒走 20 分钟">20 分</button>
-        <button class="spd-b" data-s="900" title="1 秒走 15 分钟">15 分</button>
-        <button class="spd-b" data-s="600" title="1 秒走 10 分钟">10 分</button>
-        <button class="spd-b" data-s="300" title="1 秒走 5 分钟">5 分</button>
-      </span>
-    </div>
-
-    <div class="obs">
-      <span class="obs-k">观测点</span>
-      <label>经度 <input id="inpLon" type="text" inputmode="decimal" spellcheck="false" autocomplete="off"></label>
-      <label>纬度 <input id="inpLat" type="text" inputmode="decimal" spellcheck="false" autocomplete="off"></label>
-    </div>
-  </div>
-
-</div>
-
-<script>
-/* 本页不读事件文件：位置全靠星历算 */
-
-/* ============================================================
-   几何常量
-   SkinWidth 420 / SkinHeight 300 / IconSize 21 / Length 360
-   高度从 256 加到 300，纯粹是纵轴量程的需要：
-     赤道 + 春分那天太阳从 +90°（天顶）走到 −90°（天底），整整 180°；
-     1° = 1.2px 就是 216px，再加两边各 10px 的圆点半径 → 至少 236px 的画布高。
-     地平线放正中（上下同比例），取到 247 是为了两头各还剩 5~6px 余量。
-   ============================================================ */
-const W = 420, H = 300;
-const IconSize = 21, Length = 360;
-const LABEL_H = 14;                            // 底部留给轴标签（359° / 0°）的高度
-const TITLE_H = 39;                            // 顶部留给标题的高度
-const ContainerH = H - LABEL_H - TITLE_H;      // 247：画布区，真正画图的地方
-const ContainerW = W - 20;                     // 400
-const ContainerX = (W / 2 - ContainerW / 2) - 1; // 9
-const ContainerY = H - LABEL_H - ContainerH;   // 39：顶部留给标题，不随 H 变化
-
-/* 这一版是给 1280×800 全屏当面板用的：顶部那条标题带整块不要。
-   做法不是改几何，而是从 TITLE_H 这一刀切下去、把剩下的 420×261 当画面，
-   再等比铺到屏幕上——坐标、倍率、算法一个字都没动。 */
-const CROP   = TITLE_H;                        // 39：从顶边切掉这么多
-const VIEW_H = H - CROP;                       // 261：切完之后的画面高度
-const HorizonY = (ContainerH - 1) / 2;         // 123：地平线在正中
-const XAxisStart = ContainerW / 2 - Length / 2; // 20
-const edgePad = (IconSize - 1) / 2;            // 10：地平线两头各多画一点，和标记的宽对齐
-
-/* 观感单位：1 CSS 像素 = 多少皮肤单位。
-   画面是 420×300 被放大约 3 倍铺满 1280×800，若线宽、字号、圆点半径都照皮肤值画，
-   它们会跟着放大 3 倍——1px 地平线变 3px 粗、8px 注脚变 24px 标题、日月圆点直径 60px。
-   所以凡是"看起来多大"的量都乘 U，几何位置仍用皮肤坐标。sizeCanvas 里更新。 */
-let U = 1;
-
-/* ============================================================
-   观测点：三档来源，优先级 手填 > 自动 > 默认
-   这里只存一份真值，下面的 elevation / 升落全部读它
-   ============================================================ */
-const DEFAULT_LAT = 39.90, DEFAULT_LON = 116.40;
-const OBSERVER = { lat: DEFAULT_LAT, lon: DEFAULT_LON, src: '默认' };
-let observerManual = false;   // 手填过就一直用手填的，自动定位不再顶掉它
-
-/* 地平线取 0° 几何地平：不扣折射、不扣视半径、月亮不扣地平视差。
-   升落就是"真实高度穿过 H0"那一刻，与 index 里 alt > 0 即白天同一口径。
-   ⚠ 改这个数要同步改两处说明（搜「同一口径」）：一处是本段，一处是底栏"升落"那段；
-     否则代码和注释会打架，下一个读的人会以为 H0 该改回 0。 */
-const H0 = 0;
-
-/* ============================================================
-   工具函数
-   ============================================================ */
-function clamp(v, lo, hi){ return v < lo ? lo : (v > hi ? hi : v); }
-// 注意：clamp 把 NaN 原样穿过去（两个比较都是 false）。这是故意的——
-//   把 NaN 换成 lo 会让"算错了"变成"看起来正常但位置是错的"，那种更难查。
-//   所以 NaN 必须在上游挡掉：经纬度走 Number.isFinite 判，高度角走 asinSafe 夹。
-
-// asin 的入参夹到 [−1, 1]。
-//   理论上 sin h 的表达式恒在范围内，但天顶/天底那一刻 sin²φ+cos²φ 在浮点里
-//   可能算成 1±1e-16，而 Math.asin(1+ε) 直接返回 NaN —— 那会让圆点凭空消失、
-//   面板全变成 NaN，而且一句错都不报。夹一下就没有这条路。
-//   注：asin 的输出天生锁在 [−90°, +90°]，所以"极昼极夜会不会超过 ±90"在数学上不可能；
-//   极昼只是把最低高度抬到 0 以上，极夜只是把最高高度压到 0 以下，两端互相靠拢，不会越界。
-function asinSafe(v){
-  if (!Number.isFinite(v)) return NaN;
-  return Math.asin(v < -1 ? -1 : (v > 1 ? 1 : v));
-}
-
-// 两位数补零：日期格式化的三处共用，别各写一份
-function pad2(n){ return n < 10 ? "0" + n : "" + n; }
-
-/* ============================================================
-   直射经度由星历直接算：λ = 天体赤经 − 格林尼治恒星时
-   （太阳、月亮同一套，升落时刻不参与）
-   X 轴：左 359° → 右 0°，1px = 1°
-   ============================================================ */
-const D2R = Math.PI / 180, R2D = 180 / Math.PI;
-const EPS = 23.4392911 * D2R;          // 黄赤交角
-
-function mod360(v){ return ((v % 360) + 360) % 360; }
-function jdOf(sec){ return sec / 86400 + 2440587.5; }        // Unix 秒 → 儒略日
-function centuryOf(jd){ return (jd - 2451545.0) / 36525; }
-function gmstDeg(jd){ return mod360(280.46061837 + 360.98564736629 * (jd - 2451545.0)); }
-
-/* 黄道 → 赤道。必须带黄纬 β：月亮 β 能到 ±5.3°，漏掉这一项赤经会错到 1.6°，
-   月出月落跟着差近十分钟；太阳 β ≈ 0，传 0 就是原来的样子 */
-function eclToRa(lamDeg, betDeg){
-  const l = lamDeg * D2R, b = (betDeg || 0) * D2R;
-  return mod360(Math.atan2(
-    Math.sin(l) * Math.cos(EPS) - Math.tan(b) * Math.sin(EPS),
-    Math.cos(l)) * R2D);
-}
-
-function sunLam(jd){
-  const T = centuryOf(jd);
-  const L0 = 280.46646 + 36000.76983 * T;
-  const M  = (357.52911 + 35999.05029 * T) * D2R;
-  const C  = (1.914602 - 0.004817 * T) * Math.sin(M)
-           + 0.019993 * Math.sin(2 * M)
-           + 0.000289 * Math.sin(3 * M);
-  return L0 + C;
-}
-function sunRa(jd){ return eclToRa(sunLam(jd), 0); }
-
-function moonEcl(jd){
-  const T  = centuryOf(jd);
-  const Lp = 218.3164477 + 481267.88123421 * T;
-  const D  = (297.8501921 + 445267.1114034 * T) * D2R;
-  const M  = (357.5291092 + 35999.0502909 * T) * D2R;
-  const Mp = (134.9633964 + 477198.8675055 * T) * D2R;
-  const F  = (93.2720950 + 483202.0175233 * T) * D2R;
-  const lam = Lp
-            + 6.289 * Math.sin(Mp)
-            + 1.274 * Math.sin(2 * D - Mp)
-            + 0.658 * Math.sin(2 * D)
-            + 0.214 * Math.sin(2 * Mp)
-            - 0.186 * Math.sin(M)
-            - 0.114 * Math.sin(2 * F);
-  // 黄纬：四项主项。第 4 项是 +0.173·sin(2D−F)（原来写成减号了），
-  //   第 5 项 2D−M′+F 一并补上，凑够 0.2° 以内的量级
-  const bet = 5.128 * Math.sin(F)
-            + 0.281 * Math.sin(Mp + F)
-            + 0.278 * Math.sin(Mp - F)
-            + 0.173 * Math.sin(2 * D - F)
-            + 0.055 * Math.sin(2 * D - Mp + F);
-  return { lam: lam, bet: bet };
-}
-// 赤经、赤纬必须用同一份 β，否则赤经赤纬就不是同一个点了
-function moonRa(jd){ const e = moonEcl(jd); return eclToRa(e.lam, e.bet); }
-
-// 月相：日月黄经差决定亮面比例。0 = 朔，0.5 = 弦，1 = 望
-function moonPhase(t){
-  const jd = jdOf(t);
-  const elong = mod360(moonEcl(jd).lam - sunLam(jd));
-  return { elong: elong, k: (1 - Math.cos(elong * D2R)) / 2 };
-}
-
-// 直射经度：赤经减格林尼治恒星时，就是它当头的那条经线
-function bodyLon(t, isSun){
-  const jd = jdOf(t);
-  return mod360((isSun ? sunRa(jd) : moonRa(jd)) - gmstDeg(jd));
-}
-
-// 左 359° → 右 0°
-function lonPx(lon){ return mod360(359 - lon); }
-
-/* ============================================================
-   观测点：X 不含纬度，Y 必须含——没有观测点就没有高度角
-   经纬度取自 OBSERVER，改位置不用重启，重画一帧即可
-   ============================================================ */
-const PX_PER_DEG = 1.2;        // 1° 高度 = 1.2px，地平线上下同比例
-
-function decOf(jd, isSun){
-  if (isSun) return asinSafe(Math.sin(EPS) * Math.sin(sunLam(jd) * D2R)) * R2D;
-  const e = moonEcl(jd);
-  const lam = e.lam * D2R, bet = e.bet * D2R;
-  return asinSafe(Math.sin(bet) * Math.cos(EPS)
-                + Math.cos(bet) * Math.sin(EPS) * Math.sin(lam)) * R2D;
-}
-
-// 高度角：sin h = sinφ·sinδ + cosφ·cosδ·cosH，H 是本地时角
-function altitude(t, isSun){
-  const jd = jdOf(t);
-  const dec = decOf(jd, isSun) * D2R;
-  const H = (gmstDeg(jd) + OBSERVER.lon - (isSun ? sunRa(jd) : moonRa(jd))) * D2R;
-  const phi = OBSERVER.lat * D2R;
-  return asinSafe(Math.sin(phi) * Math.sin(dec)
-                + Math.cos(phi) * Math.cos(dec) * Math.cos(H)) * R2D;
-}
-
-// 高度角 → 画布区内的 y。虽然是像素映射，但它是 solveBody 直接产出的一步（out.y），
-//   和 altitude 一起构成"高度角 → 位置"这条链，所以留在这里而不是挪去画布段。
-function yOfAltitude(h){
-  return clamp(HorizonY - h * PX_PER_DEG, 6, ContainerH - 8);
-}
-
-/* ============================================================
-   状态词：把"太阳此刻有多高"翻成一个词（深夜 → 凌晨 → 早晨 → 上午 → 正午
-   → 下午 → 傍晚 → 入夜 → 半夜 → 又回深夜）
-   台阶表原样取自 Globe 分支的 STATE_RULES，不改一个 k——两个页面说的是同一件事，
-   口径必须一致，否则同一个时刻两页会给出不同的词。
-
-   分界为什么不写死度数：太阳的高低跨度随纬度和季节伸缩。写死度数，高纬的冬天整天
-   只升到 6°，"上午"会被压成一条缝；白夜里太阳又不沉下去，"入夜"永不出现。
-   按比例切，分界就跟着跨度一起伸缩。
-
-   每行四个字段：
-     word   越过这条分界之后叫的词
-     frac   这条分界按哪个尺度切：'hMax' = 当天最高高度（切白天）
-                                  'depth' = 今晚最深的深度（切夜里）
-     k      占那个尺度的多少，0.2 就是 20%
-     closeUp 正好压在线上时算哪边：true 算上面那个词（≥），false 算下面（>）
-   ============================================================ */
-
-const STATE_RULES = {
-  polarTolerance: 0.5,       // 太阳最高只到地平线上这么多度以内记极夜；最低只沉这么多度以内记极昼
-
-  // 东侧：还没到中天，一天的上半天，从低到高
-  east: {
-    floorWord: '深夜',
-    steps: [
-      { word: '凌晨', frac: 'depth', k: 0.750, closeUp: false },
-      { word: '早晨', frac: 'depth', k: 0.080, closeUp: true  },
-      { word: '上午', frac: 'hMax',  k: 0.220, closeUp: true  },
-      { word: '正午', frac: 'hMax',  k: 0.990, closeUp: true  }
-    ]
-  },
-
-  // 西侧：已经过了中天，一天的下半天，从低到高
-  west: {
-    floorWord: '深夜',
-    steps: [
-      { word: '半夜', frac: 'depth', k: 0.910, closeUp: false },
-      { word: '入夜', frac: 'depth', k: 0.560, closeUp: true  },
-      { word: '傍晚', frac: 'depth', k: 0.095, closeUp: false },
-      { word: '下午', frac: 'hMax',  k: 0.130, closeUp: true  },
-      { word: '正午', frac: 'hMax',  k: 0.970, closeUp: true  }
-    ]
-  }
-};
-
-// 时刻状态词：先算两个尺度，再把高度角从最深那道分界往上过一遍，越过几级就落到第几个词
-// obsLat 观测点纬度  sunLat 直射纬度  h 太阳高度角  dLon 经度差（观测点减直射点）
-function calcHourState(obsLat, sunLat, h, dLon){
-  const hMax  = 90 - Math.abs(obsLat - sunLat);        // 今天太阳最高能到多少
-  const hMin  = Math.abs(obsLat + sunLat) - 90;        // 今晚太阳最低会沉到多少（通常为负）
-  const depth = Math.abs(hMin);                        // 夜里的尺度
-
-  if (hMax <= STATE_RULES.polarTolerance) return '极夜';   // 整日不出、整日不下，其余全让位
-  if (hMin >= -STATE_RULES.polarTolerance) return '极昼';
-
-  const side = dLon < 0 ? STATE_RULES.east : STATE_RULES.west;   // 东侧还没过中天，西侧已经过
-  let word = side.floorWord;
-  for (const step of side.steps){
-    const v = step.frac === 'hMax' ? step.k * hMax : -step.k * depth;
-    const passed = step.closeUp ? h >= v : h > v;
-    if (!passed) break;
-    word = step.word;
-  }
-  return word;
-}
-
-// 经度差折到 (-180, 180]：不折的话 359° 与 0° 会差出整整一圈，东西侧会判反
-function wrap180(v){ return ((v + 180) % 360 + 360) % 360 - 180; }
-
-// 当前这一刻的状态词：星历只问三件事——直射纬度、高度角、直射经度
-function hourState(t){
-  const jd = jdOf(t);
-  return calcHourState(OBSERVER.lat, decOf(jd, true), altitude(t, true),
-                       wrap180(OBSERVER.lon - bodyLon(t, true)));
-}
-
-
-// 解 h(t) = 地平线：从 from 按 dir 扫，命中想要的升高/降低方向后二分收敛。
-//   limit 是本轮的终点（下一道接缝）：越过它才算的升落不属于这一轮，返回 null。
-//   没有这个约束时，高纬度"今天不落、明天才落"的情形会把明天那次画到这一轮的轴上。
-function findCross(isSun, from, dir, wantRising, limit){
-  let t = from, s = altitude(t, isSun) - H0;
-  for (let i = 0; i < 200; i++){
-    let t2 = t + 600 * dir, atEnd = false;
-
-    /* 顺序是先截断、再判穿越，不能反过来。
-       终点几乎总落在某个 10 分钟步长的中间：比如终点 09:11:14、这一步 09:05:02 → 09:15:02，
-       落点 09:09:36 明明在这一轮里。若先问"整步越过终点没有"，就会把整段作废、落到 —
-       正确做法是把右端截到 09:11:14，拿 09:05:02 → 09:11:14 这一段去比高度。 */
-    if (limit != null && dir > 0 && t2 > limit){ t2 = limit; atEnd = true; }
-    if (t2 <= t) return null;                    // 已经站到终点上，没有下一步可走
-    const s2 = altitude(t2, isSun) - H0;
-
-    if (s * s2 <= 0){
-      let a = t, b = t2, sa = s;
-      for (let k = 0; k < 18; k++){
-        const m = (a + b) / 2, sm = altitude(m, isSun) - H0;
-        if (sa * sm <= 0) b = m; else { a = m; sa = sm; }
-      }
-      // 扫描方向决定判据：向前扫时 s2 更晚，向后扫时 s2 更早
-      const goingUp = (dir > 0) ? (s2 > s) : (s2 < s);
-      if (goingUp === wantRising) return (a + b) / 2;
-      t = t2; s = s2;
-      if (atEnd) return null;                    // 走到终点仍不是想要的方向，本轮没有
-      continue;
+  <style>
+    /* 白色叠加档位表（唯一来源）：改色只改这里，JS 侧用 wa('号') 取同一份 */
+    :root {
+      --w-04: 0.04;                                /* 4% 白 */
+      --w-05: 0.05;                                /* 5% 白 */
+      --w-06: 0.06;                                /* 6% 白 */
+      --w-07: 0.07;                                /* 7% 白 */
+      --w-08: 0.08;                                /* 8% 白 */
+      --w-10: 0.1;                                /* 10% 白 */
+      --w-12: 0.12;                                /* 12% 白 */
+      --w-14: 0.14;                                /* 14% 白 */
+      --w-20: 0.2;                                /* 20% 白 */
+      --w-22: 0.22;                                /* 22% 白 */
+      --w-28: 0.28;                                /* 28% 白 */
+      --w-30: 0.3;                                /* 30% 白 */
+      --w-32: 0.32;                                /* 32% 白 */
+      --w-34: 0.34;                                /* 34% 白 */
+      --w-40: 0.4;                                /* 40% 白 */
+      --w-48: 0.48;                                /* 48% 白 */
+      --w-50: 0.5;                                /* 50% 白 */
+      --w-52: 0.52;                                /* 52% 白 */
+      --w-55: 0.55;                                /* 55% 白 */
+      --w-60: 0.6;                                /* 60% 白 */
+      --w-65: 0.65;                                /* 65% 白 */
+      --w-72: 0.72;                                /* 72% 白 */
+      --w-82: 0.82;                                /* 82% 白 */
+      --w-85: 0.85;                                /* 85% 白 */
+      --w-86: 0.86;                                /* 86% 白 */
+      --w-90: 0.9;                                /* 90% 白 */
+      --w-92: 0.92;                                /* 92% 白 */
     }
-    if (atEnd) return null;                      // 到终点都没有穿越
-    t = t2; s = s2;
-  }
-  return null;
-}
+                                                <!-- 页面样式的开始 -->
+    /* ── 全局基础样式 ── */
+    html { height: 100%; }                              /* html 撑满视口高度，给 body 的百分比高度提供参照 */
+    body {                                               /* body 是整个页面的背景层 */
+      margin: 0;                                        /* 去掉浏览器默认的 8px 外边距 */
+      min-height: 100%;                                 /* 至少撑满一屏 */
+      background: #05070d;                              /* 兜底底色：画布外的空白都是这个深蓝黑 */
+      background-image: radial-gradient(120% 90% at 50% 0%, #131c33 0%, #05070d 62%);  /* 顶部中间一团微光，往下渐暗 */
+      color: rgba(255,255,255,var(--w-92));                     /* 默认文字色：近白 */
+      font-family: "Trebuchet MS", "Microsoft YaHei", system-ui, sans-serif;  /* 字体：英文优先 Trebuchet，中文优先微软雅黑 */
+    }                                                    /* body 样式结束 */
 
-// 本轮的起点：λ 从 0 附近跳回 360 的瞬间 —— 也就是圆点从右端滑出、左端滑入那一刻。
-//   一轮的升落就按这个起点算，于是读数只在"越过终点"这一下变化；
-//   不再在"日落月落"和"过零点"两个跟画面无关的地方各变一次。
-//   做法：往回找 λ 那一跳（往回走 λ 本该增大，猛地掉下来就是跨过了接缝），再二分收敛
-function seamBefore(t, isSun){
-  let a = t, lamA = bodyLon(a, isSun);
-  for (let i = 0; i < 200; i++){
-    const b = a - 1800, lamB = bodyLon(b, isSun);
-    if (lamB < lamA - 180){          // 往回跨过了接缝
-      let lo = b, hi = a;            // lo 在接缝之前（λ≈0+），hi 在之后（λ≈360−）
-      for (let k = 0; k < 26; k++){
-        const m = (lo + hi) / 2;
-        if (bodyLon(m, isSun) < 180) lo = m; else hi = m;
-      }
-      // 取整到秒：二分残差在亚毫秒级，不取整的话"同一轮"里重算会差出几毫秒，
-      //   读数虽然看不出，但缓存键和逐帧比较会跟着抖
-      return Math.round((lo + hi) / 2);
+    /* ── 舞台：所有内容的共同父容器 ── */
+    .stage {                                             /* 舞台上放画布和所有卡片 */
+      position: relative;                                /* 内部 absolute 元素的定位基准 */
+      width: 100%;                                       /* 宽度铺满窗口 */
+      height: 100vh;                                     /* 高度等于视口高度 */
+      min-width: 900px;                                  /* 宽度下限：比它小就撑开 body 出横向滚动条 */
+      min-height: 560px;                                 /* 高度下限：比它小就撑开 body 出纵向滚动条 */
+      overflow: hidden;                                  /* 裁掉面板下滑出界的那部分 */
+    }                                                    /* 舞台样式结束 */
+
+    /* 画布：铺满舞台 */
+    #cv {                                                /* 主画布元素 */
+      display: block;                                    /* 去掉 canvas 作为 inline 元素时的底部空隙 */
+      width: 100%;                                       /* 显示宽度铺满舞台 */
+      height: 100%;                                      /* 显示高度铺满舞台 */
+    }                                                    /* 画布样式结束 */
+
+    /* ── 玻璃公用外观：背景 / 描边 / 阴影 / 模糊（圆角各组件自定） ── */
+    .glass {
+      background: linear-gradient(165deg, rgba(17,24,38,.35) 0%, rgba(8,12,20,.28) 100%);  /* 两层颜色从左到右渐变，低不透明度让画布透出 */
+      border: 1px solid rgba(150,180,225,.13);           /* 极淡的蓝白描边 */
+      box-shadow: 0 16px 44px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,var(--w-06));  /* 外层阴影 + 内层高光 */
+      backdrop-filter: blur(2px) saturate(120%);         /* 背景模糊 2px、饱和度 120% */
+      -webkit-backdrop-filter: blur(2px) saturate(120%); /* Safari 需要的前缀版本 */
     }
-    a = b; lamA = lamB;
+
+    /* ── 卡片：读数卡和控制面板共用 ── */
+    .card {                                              /* 读数卡和控制面板共用 */
+      position: absolute;                                /* 相对 .stage 定位 */
+      z-index: 2;                                        /* 压在画布之上 */
+      border-radius: 14px;                               /* 圆角 14px */
+    }
+
+    /* ── 读数卡：左上角的信息面板 ── */
+    #info {                                              /* 读数卡 */
+      --c1: 46px;                                        /* 第 1 列宽：天体名 */
+      --c2: 36px;                                        /* 第 2 列宽：升/降状态 */
+      --cg: 9px;                                         /* 列间距 */
+      --c4: 50px;                                        /* 第 4 列宽：直射经度 */
+      left: 24px;                                        /* 离舞台左边缘 24px */
+      top: 22px;                                         /* 离舞台顶边缘 22px */
+      width: 300px;                                      /* 卡片宽度 */
+      min-height: 150px;                                 /* 最小高度，防止空着塌成一条线 */
+      padding: 11px 14px 9px;                            /* 内边距：上 11 / 左右 14 / 下 9 */
+      font-size: 11.5px;                                 /* 基准字号 */
+      color: #8e97a5;                                    /* 默认文字色：中灰 */
+      font-variant-numeric: tabular-nums;                /* 数字等宽：时刻跳秒不左右抖 */
+    }                                                    /* 读数卡样式结束 */
+
+    /* 卡头一行：此刻 + 状态词 + 时钟 */
+    #info .hd {                                          /* 卡头行 */
+      display: flex;                                     /* 弹性布局：一行横排 */
+      align-items: flex-end;                             /* 子元素底边对齐 */
+      gap: 9px;                                          /* 子元素间距 9px */
+      padding-bottom: 7px;                               /* 卡头下方留 7px */
+    }                                                    /* 卡头样式结束 */
+
+    /* 小标签（"此刻"、"观测点"） */
+    #info .kk {                                          /* 小标签 */
+      font-size: 9px;                                    /* 很小字号 */
+      letter-spacing: 2px;                               /* 字距拉开 2px，读起来更"标签化" */
+      color: rgba(255,255,255,var(--w-32));                      /* 很淡的灰白色 */
+    }                                                    /* 小标签样式结束 */
+
+    /* 状态词：最醒目的元素 */
+    #info .hd b {                                        /* 状态词粗体 */
+      font-size: 20px;                                   /* 最大字号 */
+      line-height: 1;                                    /* 行高压缩到 1，让底部对齐更紧凑 */
+      letter-spacing: .8px;                              /* 字距微开 */
+      font-weight: 700;                                  /* 加粗 */
+      color: #3ff0c0;                                    /* 青绿色，从深色卡片里跳出 */
+    }                                                    /* 状态词样式结束 */
+
+    /* 时钟：贴在卡头右端 */
+    #info .hd .t {                                       /* 时钟文字 */
+      margin-left: auto;                                 /* 推到最右 */
+      font-size: 10.5px;                                 /* 略小于正文 */
+      letter-spacing: .4px;                              /* 字距微小 */
+      color: rgba(255,255,255,var(--w-48));                      /* 中灰 */
+    }                                                    /* 时钟样式结束 */
+
+    /* 数据行：四列网格，多行之间形成四条对齐的竖线 */
+    #info .row {                                         /* 数据行 */
+      display: grid;                                     /* 网格布局 */
+      grid-template-columns: var(--c1) var(--c2) 1fr var(--c4);  /* 四列：天体名 / 状态 / 弹性 / 直射 */
+      column-gap: var(--cg);                             /* 列间距 */
+      align-items: center;                               /* 垂直居中 */
+      padding-top: 6px;                                  /* 上方留 6px */
+    }                                                    /* 数据行样式结束 */
+
+    /* 天体名 + 彩色圆点 */
+    #info .who {                                         /* 天体名容器 */
+      display: flex;                                     /* 弹性布局 */
+      align-items: center;                               /* 垂直居中 */
+      gap: 6px;                                          /* 文字和圆点间距 6px */
+      font-size: 12px;                                   /* 字号略大于基准 */
+      color: #e8edf5;                                    /* 近白 */
+      letter-spacing: .3px;                              /* 字距微开 */
+    }                                                    /* 天体名样式结束 */
+
+    /* 圆点通用尺寸 */
+    #info .dot {                                         /* 彩色小圆点 */
+      width: 6px;                                        /* 宽 6px */
+      height: 6px;                                       /* 高 6px */
+      border-radius: 50%;                                /* 圆形 */
+      flex: none;                                        /* 不被弹性布局压缩 */
+    }                                                    /* 圆点样式结束 */
+
+    /* 太阳的圆点 */
+    #info .d-sun {                                       /* 太阳圆点 */
+      background: #FFD700;                               /* 金色 */
+      box-shadow: 0 0 9px rgba(255,215,0,.55);           /* 金色微光 */
+    }                                                    /* 太阳圆点样式结束 */
+
+    /* 月亮的圆点 */
+    #info .d-moon {                                      /* 月亮圆点 */
+      background: #1E90FF;                               /* 蓝色 */
+      box-shadow: 0 0 9px rgba(30,144,255,.55);          /* 蓝色微光 */
+    }                                                    /* 月亮圆点样式结束 */
+
+    /* 升/降状态词：行高固定，内容切换不改变行盒高度 */
+    #info .st {                                          /* 升/降状态 */
+      font-size: 11px;                                   /* 比基准略小 */
+      letter-spacing: .6px;                              /* 字距微开 */
+      color: rgba(255,255,255,var(--w-60));                       /* 中灰 */
+      line-height: 16px;                                 /* 固定行高 */
+    }                                                    /* 状态词样式结束 */
+
+    /* 表头行：只出现一次"高度"/"直射"标签 */
+    #info .row.th2 {                                     /* 表头行 */
+      padding-top: 7px;                                  /* 上方留 7px */
+      padding-bottom: 0;                                 /* 下方不留 */
+    }                                                    /* 表头行样式结束 */
+
+    /* 表头小字 */
+    #info .thk {                                         /* 表头标签 */
+      padding-left: 2.5px;                               /* 微调左边距，让左沿对齐下面的数值 */
+      font-size: 9px;                                    /* 很小字号 */
+      letter-spacing: 1.2px;                             /* 字距拉开 */
+      color: rgba(255,255,255,var(--w-28));                      /* 极淡灰 */
+    }                                                    /* 表头小字样式结束 */
+
+    /* 右侧表头：直射 */
+    #info .thk.r {                                       /* 直射表头 */
+      padding-left: 0;                                   /* 左边不留 */
+      padding-right: 1.2px;                              /* 微调右边距 */
+      text-align: right;                                 /* 右对齐 */
+    }                                                    /* 直射表头样式结束 */
+
+    /* 数值块主字号：高度角 */
+    #info .stat b {                                      /* 主数值 */
+      font-size: 17.5px;                                 /* 大字号强调 */
+      font-weight: 600;                                  /* 半粗体 */
+      color: #fff;                                       /* 纯白 */
+      letter-spacing: .2px;                              /* 字距微开 */
+      white-space: nowrap;                               /* 不换行 */
+      line-height: 22px;                                 /* 固定行高 */
+    }                                                    /* 主数值样式结束 */
+
+    /* 数值块次字号：直射经度 */
+    #info .stat.sm {                                     /* 次数值容器 */
+      text-align: right;                                 /* 右对齐 */
+    }                                                    /* 次数值容器样式结束 */
+    #info .stat.sm b {                                   /* 次数值 */
+      font-size: 13.5px;                                 /* 比主数值小一号 */
+      font-weight: 500;                                  /* 中等粗细 */
+      color: rgba(255,255,255,var(--w-85));                      /* 近白但略暗 */
+      line-height: 22px;                                 /* 与主数值相同行高，保证行高不变 */
+    }                                                    /* 次数值样式结束 */
+
+    /* 事件行：四个槽位全部定宽，防抖动 */
+    #info .ev {                                          /* 事件行 */
+      padding: 2px 0 0 calc(var(--c1) + var(--c2) + 2 * var(--cg));  /* 缩进到第 3 列 */
+      font-size: 11px;                                   /* 基准字号 */
+      color: rgba(255,255,255,var(--w-52));                      /* 中灰 */
+      white-space: nowrap;                               /* 不换行 */
+      line-height: 16px;                                 /* 固定行高 */
+      height: 18px;                                      /* 固定高度 = 2px padding + 16px 行高 */
+      overflow: hidden;                                  /* 极端内容不撑高不撑宽 */
+    }                                                    /* 事件行样式结束 */
+
+    /* 事件名槽位：日出 / 日落 / 月出 / 月落 */
+    #info .ev .lb {                                      /* 事件名 */
+      display: inline-block;                             /* 行内块，可设宽 */
+      width: 26px;                                       /* 固定 26px */
+      font-size: 9px;                                    /* 很小字号 */
+      color: rgba(255,255,255,var(--w-34));                      /* 很淡灰 */
+      line-height: 16px;                                 /* 统一行高 */
+    }                                                    /* 事件名样式结束 */
+
+    /* 日期前缀槽位：明日 / 昨日 / 空，空时也占位 */
+    #info .ev .day {                                     /* 日期前缀 */
+      display: inline-block;                             /* 行内块 */
+      width: 28px;                                       /* 固定 28px */
+      font-size: 9px;                                    /* 很小字号 */
+      color: rgba(255,255,255,var(--w-34));                      /* 很淡灰 */
+      line-height: 16px;                                 /* 统一行高 */
+    }                                                    /* 日期前缀样式结束 */
+
+    /* 时分槽位：07:16 */
+    #info .ev b {                                        /* 时分 */
+      display: inline-block;                             /* 行内块 */
+      width: 34px;                                       /* 固定 34px */
+      font-size: 11px;                                   /* 基准字号 */
+      font-weight: 500;                                  /* 中等粗细 */
+      color: rgba(255,255,255,var(--w-86));                      /* 近白 */
+      line-height: 16px;                                 /* 统一行高 */
+    }                                                    /* 时分样式结束 */
+
+    /* 分隔符槽位 */
+    #info .ev .sep {                                     /* 分隔点 */
+      display: inline-block;                             /* 行内块 */
+      width: 12px;                                       /* 固定 12px */
+      text-align: center;                                /* 居中 */
+      color: rgba(255,255,255,var(--w-20));                       /* 极淡 */
+      line-height: 16px;                                 /* 统一行高 */
+    }                                                    /* 分隔符样式结束 */
+
+    /* 极昼极夜说明 */
+    #info .ev .evn {                                     /* 极昼极夜说明文字 */
+      font-size: 10.5px;                                 /* 略小于事件名 */
+      letter-spacing: .3px;                              /* 字距微小 */
+      color: rgba(255,255,255,var(--w-50));                       /* 中灰 */
+      line-height: 16px;                                 /* 统一行高 */
+    }                                                    /* 说明文字样式结束 */
+
+    /* 观测点行：底部一条细线分隔 */
+    #info .ft {                                          /* 观测点行 */
+      display: flex;                                     /* 弹性布局 */
+      flex-wrap: wrap;                                   /* 允许换行：来源标签独占第二行 */
+      align-items: baseline;                             /* 基线对齐 */
+      gap: 3px;                                          /* 元素间距 3px */
+      margin-top: 8px;                                   /* 上方留 8px */
+      padding-top: 7px;                                  /* 内上方留 7px */
+      border-top: 1px solid rgba(255,255,255,var(--w-07));       /* 顶部细线分隔 */
+      line-height: 14px;                                 /* 统一行高 */
+    }                                                    /* 观测点行样式结束 */
+    #info .ft .kk { margin-right: 6px; }                 /* "观测点"标签与内容的间距 */
+    #info .ft .lb {                                      /* "东经"/"北纬" 标签 */
+      font-size: 9.5px;                                  /* 很小字号 */
+      letter-spacing: .2px;                              /* 字距微小 */
+      color: rgba(255,255,255,var(--w-34));                      /* 很淡灰 */
+      line-height: 14px;                                 /* 统一行高 */
+    }
+    #info .ft b {                                        /* 数值 */
+      font-size: 11px;                                   /* 基准字号 */
+      font-weight: 500;                                  /* 中等粗细 */
+      color: rgba(255,255,255,var(--w-82));                      /* 近白 */
+      line-height: 14px;                                 /* 统一行高 */
+    }
+    #info .src {                                         /* 来源标签 */
+      flex: 0 0 100%;                                    /* 独占一整行（第二行） */
+      max-width: 100%;                                   /* 不超过卡片内容宽度 */
+      margin-left: 0;                                    /* 左对齐，与观测点文字起点一致 */
+      margin-top: 1px;                                   /* 与上一行留一点缝 */
+      text-align: left;                                  /* 左对齐 */
+      font-size: 9.5px;                                  /* 很小字号 */
+      color: rgba(255,255,255,var(--w-30));                       /* 很淡灰 */
+      line-height: 14px;                                 /* 统一行高 */
+      white-space: nowrap;                               /* 单行不折 */
+      overflow: hidden;                                  /* 超出裁掉 */
+      text-overflow: ellipsis;                           /* 省略号收尾 */
+    }
+
+    /* ── 经纬度胶囊 ── */
+    #locator {                                           /* 胶囊容器 */
+      position: absolute;                                /* 相对 .stage 定位 */
+      right: 24px;                                       /* 离右边缘 24px */
+      top: 22px;                                         /* 与读数卡同高 */
+      z-index: 2;                                        /* 压在画布之上 */
+      width: 40px;                                       /* 收起态宽度 */
+      height: 40px;                                      /* 高度固定 */
+      border-radius: 20px;                               /* = 高度/2，圆形与胶囊两端一致 */
+      overflow: hidden;                                  /* 收起时裁掉展开态的内容 */
+      cursor: pointer;                                   /* 整块可点 */
+      transition: width .25s ease;                       /* 只过渡宽度 */
+    }                                                    /* 胶囊样式结束 */
+
+    /* 展开态 */
+    #locator.expanded {                                  /* 展开状态 */
+      width: 280px;                                      /* 展开后宽度 */
+      cursor: default;                                   /* 不再显示手形光标 */
+    }                                                    /* 展开态样式结束 */
+
+    /* 收起态图标：眼睛 SVG 居中 */
+    #locator .locator-toggle {                           /* 收起态图标容器 */
+      position: absolute;                                /* 绝对定位 */
+      inset: 0;                                          /* 撑满整个胶囊 */
+      display: flex;                                     /* 弹性布局 */
+      align-items: center;                               /* 垂直居中 */
+      justify-content: center;                           /* 水平居中 */
+      color: rgba(255,255,255,var(--w-72));                      /* 图标颜色（SVG 用 currentColor 继承） */
+      opacity: 1;                                        /* 收起态可见 */
+      transition: opacity .15s ease;                     /* 透明度过渡 */
+    }                                                    /* 图标容器样式结束 */
+
+    /* 展开态：图标淡出 */
+    #locator.expanded .locator-toggle {                  /* 展开时的图标 */
+      opacity: 0;                                        /* 完全透明 */
+      pointer-events: none;                              /* 不接收点击 */
+    }                                                    /* 展开图标样式结束 */
+
+    /* 展开态内容 */
+    #locator .locator-body {                             /* 展开态内容容器 */
+      position: absolute;                                /* 绝对定位 */
+      inset: 0;                                          /* 撑满胶囊 */
+      display: flex;                                     /* 弹性布局 */
+      align-items: center;                               /* 垂直居中 */
+      padding: 0 10px;                                   /* 左右内边距 10px */
+      gap: 8px;                                          /* 元素间距 8px */
+      opacity: 0;                                        /* 收起态不可见 */
+      pointer-events: none;                              /* 收起态不接收点击 */
+      transition: opacity .15s ease .1s;                 /* 延迟 0.1s 后淡入 */
+      white-space: nowrap;                               /* 不换行 */
+    }                                                    /* 展开内容样式结束 */
+
+    /* 展开态：可见可交互 */
+    #locator.expanded .locator-body {                    /* 展开时的内容 */
+      opacity: 1;                                        /* 完全可见 */
+      pointer-events: auto;                              /* 接收点击 */
+    }                                                    /* 展开内容可见样式结束 */
+
+    /* 输入框标签 */
+    #locator .locator-body label {                       /* 输入框标签 */
+      display: flex;                                     /* 弹性布局 */
+      align-items: center;                               /* 垂直居中 */
+      gap: 4px;                                          /* 文字和输入框间距 */
+      font-size: 11px;                                   /* 字号 */
+      color: rgba(255,255,255,var(--w-50));                       /* 中灰 */
+    }                                                    /* 标签样式结束 */
+
+    /* 输入框 */
+    #locator .locator-body input {                       /* 经纬度输入框 */
+      width: 62px;                                       /* 宽度 62px */
+      height: 24px;                                      /* 高度 24px */
+      padding: 0 6px;                                    /* 左右内边距 6px */
+      border: 1px solid rgba(255,255,255,var(--w-12));           /* 淡描边 */
+      border-radius: 6px;                                /* 圆角 6px */
+      background: rgba(255,255,255,var(--w-05));                 /* 半透明白底 */
+      color: rgba(255,255,255,var(--w-85));                      /* 近白文字 */
+      font: inherit;                                     /* 继承字体 */
+      font-size: 12px;                                   /* 字号 12px */
+      text-align: right;                                 /* 数字右对齐，个位对个位 */
+      font-variant-numeric: tabular-nums;                /* 数字等宽 */
+    }                                                    /* 输入框样式结束 */
+
+    /* 输入框聚焦态 */
+    #locator .locator-body input:focus {                 /* 聚焦时 */
+      outline: none;                                     /* 去掉默认轮廓 */
+      border-color: rgba(255,215,0,.45);                 /* 金色描边提示"正在编辑" */
+      background: rgba(255,215,0,.07);                   /* 金色微底 */
+    }                                                    /* 聚焦态样式结束 */
+
+    /* 非法输入：红框提示 */
+    #locator .locator-body input.bad {                   /* 非法值 */
+      border-color: rgba(255,107,107,.9);                /* 红边 */
+      background: rgba(255,80,80,.10);                   /* 淡红底 */
+      box-shadow: 0 0 0 2px rgba(255,80,80,.15);         /* 外圈红光 */
+    }                                                    /* 非法值样式结束 */
+
+    /* 定位按钮 */
+    #locator .locator-btn {                              /* 定位按钮 */
+      width: 24px;                                       /* 宽 24px */
+      height: 24px;                                      /* 高 24px */
+      border: 1px solid rgba(255,255,255,var(--w-12));           /* 淡描边 */
+      background: rgba(255,255,255,var(--w-05));                 /* 半透明白底 */
+      color: rgba(255,255,255,var(--w-72));                      /* 图标颜色 */
+      border-radius: 6px;                                /* 圆角 6px */
+      cursor: pointer;                                   /* 手形光标 */
+      display: flex;                                     /* 弹性布局 */
+      align-items: center;                               /* 垂直居中 */
+      justify-content: center;                           /* 水平居中 */
+      padding: 0;                                        /* 无内边距 */
+      flex: none;                                        /* 不被挤压 */
+    }                                                    /* 定位按钮样式结束 */
+    #locator .locator-btn:hover { background: rgba(255,255,255,var(--w-10)); color: rgba(255,255,255,var(--w-90)); }  /* 悬停高亮 */
+    #locator .locator-btn[disabled] { opacity: .4; cursor: wait; }  /* 禁用态：变淡 + 等待光标 */
+
+    /* 收起按钮 */
+    #locator .locator-close {                            /* × 按钮 */
+      margin-left: auto;                                 /* 推到最右 */
+      width: 22px;                                       /* 宽 22px */
+      height: 22px;                                      /* 高 22px */
+      border: none;                                      /* 无边框 */
+      background: transparent;                           /* 透明背景 */
+      color: rgba(255,255,255,var(--w-50));                       /* 中灰 */
+      cursor: pointer;                                   /* 手形光标 */
+      border-radius: 50%;                                /* 圆形 */
+      font-size: 14px;                                   /* 字号 */
+      line-height: 1;                                    /* 行高压缩 */
+      padding: 0;                                        /* 无内边距 */
+      flex: none;                                        /* 不被挤压 */
+    }                                                    /* 收起按钮样式结束 */
+    #locator .locator-close:hover { background: rgba(255,255,255,var(--w-08)); color: rgba(255,255,255,var(--w-85)); }  /* 悬停高亮 */
+
+    /* ── 控制面板 ── */
+    #panel {                                             /* 控制面板 */
+      left: 24px;                                        /* 离左边缘 24px */
+      right: 24px;                                       /* 离右边缘 24px，宽度自动 */
+      bottom: 22px;                                      /* 离底边缘 22px */
+      min-height: 42px;                                  /* 最小高度 */
+      padding: 7px 14px;                                 /* 内边距 */
+      display: flex;                                     /* 弹性布局 */
+      align-items: center;                               /* 垂直居中 */
+      gap: 10px;                                         /* 控件间距 */
+      flex-wrap: wrap;                                   /* 内容过宽时换行 */
+      transition: transform .26s ease;                   /* 位置变化过渡 */
+    }                                                    /* 面板样式结束 */
+
+    /* 隐藏态：往下滑走 */
+    body.bar-hidden #panel { transform: translateY(calc(100% + 22px)); }  /* 滑出画面 */
+
+    /* 常规按钮 */
+    #panel .btn {                                        /* 通用按钮 */
+      appearance: none;                                  /* 去掉浏览器默认按钮样式 */
+      border: 1px solid rgba(255,255,255,var(--w-12));           /* 淡描边 */
+      background: rgba(255,255,255,var(--w-05));                 /* 半透明白底 */
+      color: rgba(255,255,255,var(--w-85));                      /* 近白文字 */
+      border-radius: 7px;                                /* 圆角 7px */
+      height: 28px;                                      /* 高度 28px */
+      padding: 0 11px;                                   /* 左右内边距 11px */
+      font: inherit;                                     /* 继承字体 */
+      font-size: 12.5px;                                 /* 字号 12.5px */
+      cursor: pointer;                                   /* 手形光标 */
+      white-space: nowrap;                               /* 不换行 */
+      flex: none;                                        /* 不被挤压 */
+    }                                                    /* 按钮样式结束 */
+
+    /* 主按钮（播放）：给最小宽度 */
+    #panel .btn.primary { min-width: 76px; }             /* 主按钮最小宽度 */
+
+    /* 进度条 */
+    #panel .scrub {                                      /* 进度条 */
+      -webkit-appearance: none;                          /* 去掉默认外观 */
+      appearance: none;                                  /* 去掉默认外观 */
+      flex: 1 1 80px;                                    /* 优先铺满剩余空间，最小 80px */
+      min-width: 80px;                                   /* 最小宽度 80px */
+      height: 4px;                                       /* 高度 4px */
+      border-radius: 2px;                                /* 圆角 */
+      background: rgba(255,255,255,var(--w-14));                 /* 浅灰轨道 */
+      outline: none;                                     /* 无轮廓 */
+      cursor: pointer;                                   /* 手形光标 */
+    }                                                    /* 进度条样式结束 */
+
+    /* Chrome/Edge/Safari 的滑块 */
+    #panel .scrub::-webkit-slider-thumb {                /* WebKit 滑块 */
+      -webkit-appearance: none;                          /* 去掉默认外观 */
+      width: 13px;                                       /* 宽 13px */
+      height: 13px;                                      /* 高 13px */
+      border-radius: 50%;                                /* 圆形 */
+      background: rgba(255,255,255,var(--w-85));                 /* 近白 */
+      border: none;                                      /* 无边框 */
+      cursor: pointer;                                   /* 手形光标 */
+      box-shadow: 0 0 0 1px rgba(0,0,0,.5);              /* 外圈阴影凸显 */
+    }                                                    /* WebKit 滑块样式结束 */
+
+    /* Firefox 的滑块 */
+    #panel .scrub::-moz-range-thumb {                    /* Firefox 滑块 */
+      width: 13px;                                       /* 宽 13px */
+      height: 13px;                                      /* 高 13px */
+      border-radius: 50%;                                /* 圆形 */
+      background: rgba(255,255,255,var(--w-85));                 /* 近白 */
+      border: none;                                      /* 无边框 */
+      cursor: pointer;                                   /* 手形光标 */
+    }                                                    /* Firefox 滑块样式结束 */
+
+    /* 速度选择 */
+    #panel .spd {                                        /* 速度选择容器 */
+      display: flex;                                     /* 弹性布局 */
+      align-items: center;                               /* 垂直居中 */
+      gap: 5px;                                          /* 按钮间距 */
+      flex: none;                                        /* 不被挤压 */
+      white-space: nowrap;                               /* 不换行 */
+    }                                                    /* 速度容器样式结束 */
+    #panel .spd-lbl {                                    /* "1 秒 =" 标签 */
+      font-size: 11.5px;                                 /* 字号 */
+      color: rgba(255,255,255,var(--w-40));                       /* 中灰 */
+      letter-spacing: .3px;                              /* 字距微小 */
+    }
+    #panel .spd-b {                                      /* 单个速度按钮 */
+      appearance: none;                                  /* 去掉默认外观 */
+      border: 1px solid rgba(255,255,255,var(--w-12));           /* 淡描边 */
+      background: rgba(255,255,255,var(--w-04));                 /* 极淡底 */
+      color: rgba(255,255,255,var(--w-60));                       /* 中灰文字 */
+      border-radius: 5px;                                /* 圆角 */
+      height: 24px;                                      /* 高 24px */
+      padding: 0 8px;                                    /* 内边距 */
+      font: inherit;                                     /* 继承字体 */
+      font-size: 11.5px;                                 /* 字号 */
+      cursor: pointer;                                   /* 手形光标 */
+      font-variant-numeric: tabular-nums;                /* 数字等宽 */
+      white-space: nowrap;                               /* 不换行 */
+    }                                                    /* 速度按钮样式结束 */
+    #panel .spd-b.on {                                   /* 选中的速度按钮 */
+      border-color: rgba(255,215,0,.5);                  /* 金色描边 */
+      color: #FFD700;                                    /* 金色文字 */
+      background: rgba(255,215,0,.09);                   /* 金色微底 */
+    }                                                    /* 选中态样式结束 */
+
+    /* 钉住按钮 */
+    #panel .btn.pin { color: rgba(255,255,255,var(--w-55)); font-size: 12px; padding: 0 10px; }  /* 默认灰字 */
+    #panel .btn.pin.on {                                 /* 钉住状态 */
+      border-color: rgba(255,215,0,.5);                  /* 金色描边 */
+      color: #FFD700;                                    /* 金色文字 */
+      background: rgba(255,215,0,.09);                   /* 金色微底 */
+    }                                                    /* 钉住态样式结束 */
+  </style>                                               <!-- 样式定义结束 -->
+</head>                                                  <!-- 元信息区结束 -->
+
+<body>                                                   <!-- 页面可见内容的开始 -->
+
+  <div class="stage" id="stage">                        <!-- 舞台：所有内容的父容器 -->
+    <canvas id="cv"></canvas>                            <!-- 主画布：天色、星星、地平线、日月都画在这里 -->
+
+    <!-- 读数卡片 -->
+    <div class="glass card" id="info">                        <!-- 读数卡容器 -->
+      <div class="hd">                                   <!-- 卡头 -->
+        <span class="kk">此刻</span>                      <!-- "此刻"小标签 -->
+        <b id="word">—</b>                               <!-- 状态词占位 -->
+        <span class="t" id="clock">—</span>              <!-- 时钟占位 -->
+      </div>                                             <!-- 卡头结束 -->
+      <div class="row th2">                              <!-- 表头行 -->
+        <span></span><span></span>                       <!-- 前两列空占位 -->
+        <span class="thk">高度</span>                     <!-- "高度"标签 -->
+        <span class="thk r">直射</span>                   <!-- "直射"标签 -->
+      </div>                                             <!-- 表头行结束 -->
+      <div class="row">                                  <!-- 太阳行 -->
+        <span class="who"><span class="dot d-sun"></span>太阳</span>  <!-- 金点 + "太阳" -->
+        <span class="st" id="sunState">—</span>          <!-- 上升/下降占位 -->
+        <span class="stat" id="sunH"><b>—</b></span>     <!-- 高度角占位 -->
+        <span class="stat sm" id="sunL"><b>—</b></span>  <!-- 直射经度占位 -->
+      </div>                                             <!-- 太阳行结束 -->
+      <div class="ev" id="sunEv">—</div>                 <!-- 日出日落行占位 -->
+      <div class="row">                                  <!-- 月亮行 -->
+        <span class="who"><span class="dot d-moon"></span>月亮</span>  <!-- 蓝点 + "月亮" -->
+        <span class="st" id="moonState">—</span>         <!-- 上升/下降占位 -->
+        <span class="stat" id="moonH"><b>—</b></span>    <!-- 高度角占位 -->
+        <span class="stat sm" id="moonL"><b>—</b></span> <!-- 直射经度占位 -->
+      </div>                                             <!-- 月亮行结束 -->
+      <div class="ev" id="moonEv">—</div>                <!-- 月出月落行占位 -->
+      <div class="ft">                                   <!-- 观测点行 -->
+        <span class="kk">观测点</span>                    <!-- "观测点"小标签 -->
+        <span id="obsTxt"></span>                        <!-- 经纬度占位 -->
+        <span class="src" id="obsSrc">默认</span>         <!-- 来源占位 -->
+      </div>                                             <!-- 观测点行结束 -->
+    </div>                                               <!-- 读数卡结束 -->
+
+    <!-- 经纬度胶囊 -->
+    <div class="glass" id="locator" title="定位不准时，在这里修正经纬度">  <!-- 胶囊容器 -->
+      <div class="locator-toggle">                       <!-- 收起态图标 -->
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">  <!-- 眼睛图标 SVG -->
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>  <!-- 眼眶弧线 -->
+          <circle cx="12" cy="12" r="3"/>                <!-- 瞳孔圆点 -->
+        </svg>                                           <!-- SVG 结束 -->
+      </div>                                             <!-- 收起态图标结束 -->
+      <div class="locator-body">                         <!-- 展开态内容 -->
+        <label>经 <input id="inputLon" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" title="定位有偏差时在此修正经度"></label>  <!-- 经度输入框 -->
+        <label>纬 <input id="inputLat" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" title="定位有偏差时在此修正纬度"></label>  <!-- 纬度输入框 -->
+        <button class="locator-btn" id="btnLocate" type="button" title="重新定位（城市级，仅到城市）">  <!-- 定位按钮 -->
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">  <!-- 定位图标 SVG -->
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>  <!-- 定位针外形 -->
+            <circle cx="12" cy="10" r="3"/>              <!-- 定位针中心 -->
+          </svg>                                         <!-- SVG 结束 -->
+        </button>                                        <!-- 定位按钮结束 -->
+        <button class="locator-close" type="button" title="收起">×</button>  <!-- 收起按钮 -->
+      </div>                                             <!-- 展开态内容结束 -->
+    </div>                                               <!-- 胶囊容器结束 -->
+
+    <!-- 控制面板 -->
+    <div class="glass card" id="panel">                        <!-- 面板容器 -->
+      <button class="btn primary" id="btnPlay">▶ 播放</button>  <!-- 播放按钮 -->
+      <button class="btn" id="btnNow">现在</button>       <!-- 现在按钮 -->
+      <input class="scrub" id="scrub" type="range" min="0" max="1000" value="500" step="60">  <!-- 进度条 -->
+      <span class="spd" id="spd">                        <!-- 速度选择容器 -->
+        <span class="spd-lbl">1 秒 =</span>              <!-- 速度标签 -->
+        <button class="spd-b" data-s="3600">60 分</button>  <!-- 60 分钟/秒 -->
+        <button class="spd-b" data-s="2400">40 分</button>  <!-- 40 分钟/秒 -->
+        <button class="spd-b on" data-s="1800">30 分</button>  <!-- 30 分钟/秒，默认选中 -->
+        <button class="spd-b" data-s="1200">20 分</button>  <!-- 20 分钟/秒 -->
+        <button class="spd-b" data-s="900">15 分</button>   <!-- 15 分钟/秒 -->
+        <button class="spd-b" data-s="300">5 分</button>    <!-- 5 分钟/秒 -->
+        <button class="spd-b" data-s="60">1 分</button>     <!-- 1 分钟/秒 -->
+      </span>                                            <!-- 速度选择容器结束 -->
+      <button class="btn pin" id="btnPin">钉住</button>    <!-- 钉住按钮 -->
+    </div>                                               <!-- 面板结束 -->
+  </div>                                                 <!-- 舞台结束 -->
+
+<script>                                                 <!-- 主脚本开始 -->
+  /* ============================================================
+     书写约定（2026-11 定，存量不追溯，新代码照这个写）
+     1. 字符串一律单引号；需要插值就用模板字符串，不手写 + 拼接。
+     2. 不写 ["a", b, "c"].join("") 这种拼法；纯拼串用模板字符串。
+     3. 对象字面量的键不加引号，末尾不留多余逗号。
+     4. 参与比较、存进状态、当 CSS class 用的字符串，改动时逐个核对，
+        别顺手替换成模板字符串（值本身参与逻辑）。
+     ============================================================ */
+
+  /* ============================================================
+     配置：布局 / 时间 / 网络 / 星历规则 / 图标尺寸在这里
+     注意：美术常数（光晕透明度、月面暗盘、星空亮度衰减、参考线颜色等）
+     直接写在各自的绘制函数里，调色时请按数值全局搜索，不要以为都在这里。
+     ============================================================ */
+  const CONFIG = {
+    /* 画布与布局基准（canvas px / 缩放基准） */
+    layout: {
+      baseWidth: 900,                                     // 基准画布宽（最小规格）
+      baseHeight: 560,                                    // 基准画布高（最小规格）
+      baseHorizonLength: 720,                             // 基准地平线长 720px
+      basePixelsPerDegree: 2,                              // 基准每度 2px（1px = 0.5°）
+      edgePad: 14,                                        // 地平线两端各延长 14px
+      maxPixelRatio: 3                                     // 画布像素密度上限
+    },
+
+    /* 美术与星象外观常数（半径 px / 亮度 0~1 / 角度阈值） */
+    art: {
+      sunCoreRadius: 7,                                   // 太阳核心半径
+      sunTipRadius: 13,                                   // 太阳光芒尖端半径
+      moonRadius: 11,                                     // 月亮外圆半径
+      markRadius: 3.5,                                    // 升落标记半径
+      observerTickHeight: 7,                               // 观测点刻度半高
+
+      starCount: 150,                                     // 星星总数
+      starMinAltitude: 10,                                // 星星最低出现高度（度）
+      starWarmThreshold: 0.62,                            // 星星冷暖阈值
+
+      /* 晨昏带：以下两档必须一起调，否则夜空已经全黑、星星却还只剩一半，
+         或星星全亮但天色还留着一层暮光。SKY_KEYS 里 -18° 那档是天文学暮光，
+         与这里的 -12°/-9° 是同一套分档，改动时三处对齐。 */
+      twilight: {
+        starsOutAt:  9,                                   // 太阳落到 -9° 时星星全亮
+        nightFullAt: 12                                   // 太阳落到 -12° 时天色最深
+      },
+
+      /* 太阳：半径 px / 不透明度 0~1 / 尖角个数 */
+      sun: {
+        glowRadiusMul: 3,                                 // 光晕半径 = 尖端半径 × 系数
+        glowCore: 0.40,                                   // 光晕圆心不透明度
+        glowMid: 0.14,                                    // 光晕中部不透明度
+        spikes: 8,                                        // 光芒尖角数
+        coreColor: '#FFE558'                              // 核心圆颜色
+      },
+
+      /* 月亮：半径系数 / 不透明度 0~1 / 缓动分界比例 */
+      moon: {
+        glowRadiusMul: 2.2,                               // 光晕半径 = 外圆半径 × 系数
+        glowAlpha: 0.22,                                  // 光晕基准不透明度
+        glowK: 4,                                         // 光晕随亮面放大的系数
+        dashK: 0.25,                                      // 暗盘缓动分界亮面比例
+        discBase: 0.04,                                   // 暗盘基准不透明度
+        discAmp: 0.045                                    // 暗盘不透明度幅度
+      },
+
+      /* 星空：亮度衰减系数 / 跳过阈值 */
+      stars: {
+        horizonDim: 0.45,                                 // 近地平线亮度衰减系数
+        skipAlpha: 0.02                                   // 低于此亮度跳过
+      },
+
+      /* 天光：月亮高度分母（度）/ 月光幂次 / 混色权重 */
+      sky: {
+        moonUpDiv: 45,                                    // 月亮高度因子分母（度）
+        moonlitPow: 1.5,                                  // 月光强度随亮面比例的幂次
+        moonlitMix: 0.58,                                 // 月光色混入天色的权重
+        hzLowMix: 0.55                                    // 地平线下起始色混合权重
+      }
+    },
+
+    /* 时间窗口与刷新节奏（毫秒 / 天） */
+    time: {
+      panelAutoHideDelay: 3000,                            // 面板自动隐藏延迟（毫秒）
+      liveTickMs: 30000,                                   // 实时模式刷新间隔（毫秒）
+      windowDaysBack: 3,                                   // 进度条往前几天
+      windowDaysForward: 11                                // 进度条往后几天
+    },
+
+    /* 网络 */
+    net: {
+      locateTimeoutMs: 3000                                // 定位请求超时（毫秒）
+    }
+  };
+
+  /* 观测点：默认北京，可修改 */
+  /* 观测点经纬度：全局唯一真源。
+     星历函数（altitude / hourState / solveBody / findRiseSetInRound /
+     riseSetForRound）已改为签名显式接收 obs，不再隐式读这里；渲染层读数卡、
+     刻度、月相朝向仍直接读 OBSERVER。改动 OBSERVER 之后必须调用 queueRedraw()
+     才会重算，否则卡片和画布会保持旧观测点的结果（静默错位，不报错）。 */
+  const OBSERVER = { lat: 39.90, lon: 116.40 };          // 观测点经纬度
+  let lastSource = "默认";                               // 上一次成功的来源标签
+
+  /* ============================================================
+     时间状态
+     ============================================================ */
+  const T_OPEN = Math.floor(Date.now() / 1000);          // 页面打开时的 Unix 秒
+  function alignMinute(t) { return Math.round(t / 60) * 60; }  // 按分钟对齐
+  let MIN_T = alignMinute(T_OPEN - CONFIG.time.windowDaysBack    * 86400);  // 进度条左端
+  let MAX_T = alignMinute(T_OPEN + CONFIG.time.windowDaysForward * 86400);  // 进度条右端
+
+  const state = {                                        // 时间状态
+    now: Math.floor(Date.now() / 1000),                  // 当前显示的 Unix 秒
+    playing: false,                                      // 是否在播放
+    speed: 1800,                                         // 1 秒屏幕走多少秒数据
+    live: true                                           // 是否跟随真实时间
+  };
+
+  /* ============================================================
+     元素引用
+     ============================================================ */
+  const stage  = document.getElementById('stage');       // 舞台
+  const canvas = document.getElementById('cv');          // 画布元素
+  const ctx    = canvas.getContext('2d');                // 2D 绘图上下文
+
+  /* ============================================================
+     当前布局：随画布尺寸更新
+     ============================================================ */
+  const LAYOUT = {                                       // 布局参数（updateLayout 一次算全，绘制只读）
+    w: 0,                                                // 画布 CSS 宽
+    h: 0,                                                // 画布 CSS 高
+    cx: 0,                                               // 水平中心
+    cy: 0,                                               // 垂直中心
+    hz: CONFIG.layout.baseHorizonLength,                  // 地平线长度
+    axisL: 0,                                            // 轴左端 x
+    axisR: 0,                                            // 轴右端 x
+    ppdY: CONFIG.layout.basePixelsPerDegree             // Y 轴每度像素
+  };
+
+  function updateLayout(cssWidth, cssHeight) {           // 按画布尺寸更新布局
+    const scaleX = Math.max(1, cssWidth  / CONFIG.layout.baseWidth);   // 宽方向缩放比（最小 1）
+    const scaleY = Math.max(1, cssHeight / CONFIG.layout.baseHeight);  // 高方向缩放比（最小 1）
+    LAYOUT.w = cssWidth;                                 // 画布宽
+    LAYOUT.h = cssHeight;                                // 画布高
+    LAYOUT.cx = cssWidth / 2;                             // 水平中心
+    LAYOUT.cy = cssHeight / 2;                           // 垂直中心
+    LAYOUT.hz = CONFIG.layout.baseHorizonLength * scaleX; // 地平线长度按比例放大
+    LAYOUT.ppdY = CONFIG.layout.basePixelsPerDegree * scaleY;  // Y 轴每度像素
+    LAYOUT.axisL = LAYOUT.cx - LAYOUT.hz / 2;            // 轴左端
+    LAYOUT.axisR = LAYOUT.cx + LAYOUT.hz / 2;            // 轴右端
   }
-  return null;
-}
 
-// 升落是解出来的，不是查出来的，按"这一轮"算：从圆点越过终点（接缝）那一刻起，
-//   一轮之内必有一次升起、一次落下，取各自的第一次。
-//   注意不要预设"日出在前"：观测点经度接近 0° 时接缝正好落在中天，
-//   那一刻的一轮是从正午到正午，于是日落在前、次日日出在后。谁在前由 X 轴决定，见 solveBody。
-//   缓存键取"接缝落在哪个小时"：它只在新一轮开始那一刻变，不会把跃变推到整点上跟画面错开
-const riseSetCache = { sun: null, moon: null };
-function riseSet(isSun, now){
-  const seam = seamBefore(now, isSun);
-  const key = Math.floor((seam == null ? now : seam) / 3600)
-            + '|' + OBSERVER.lat + '|' + OBSERVER.lon + '|' + (isSun ? 's' : 'm');
-  const c = isSun ? riseSetCache.sun : riseSetCache.moon;
-  if (c && c.key === key) return c;
+  /* ============================================================
+     画布尺寸管理
+     ============================================================ */
+  let prevBitmapWidth  = 0;                              // 上次位图宽
+  let prevBitmapHeight = 0;                              // 上次位图高
+  let prevPixelRatio   = 0;                              // 上次像素比
 
-  let rise = null, set = null;
-  if (seam != null){
-    // 本轮到哪结束：再往前一道接缝。往后探 110000 秒（约 30.5 小时）足够跨过一轮，
-    //   月亮的周期比太阳短，实测约 25 小时，留足余量。
-    //   万一回扫异常（end 没能在本轮之后），就不加约束，退回旧行为，别把事件全判没了。
-    const end = seamBefore(seam + 110000, isSun);
-    const limit = (end != null && end > seam + 3600) ? end : null;
-    rise = findCross(isSun, seam, 1, true,  limit);
-    set  = findCross(isSun, seam, 1, false, limit);
+  function resizeCanvas() {                              // 调整画布位图尺寸
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, CONFIG.layout.maxPixelRatio);  // 像素比（封顶）
+    const cssWidth   = stage.clientWidth;                // 画布显示宽度
+    const cssHeight  = stage.clientHeight;               // 画布显示高度
+    if (cssWidth === 0 || cssHeight === 0) return;       // 容器不可见时跳过
+
+    const bitmapWidth  = Math.round(cssWidth  * pixelRatio);  // 位图实际宽度
+    const bitmapHeight = Math.round(cssHeight * pixelRatio);  // 位图实际高度
+    if (bitmapWidth === prevBitmapWidth &&               // 宽没变
+        bitmapHeight === prevBitmapHeight &&             // 高没变
+        pixelRatio === prevPixelRatio) return;           // 像素比没变 → 跳过重设
+
+    prevBitmapWidth  = bitmapWidth;                      // 记下新的宽
+    prevBitmapHeight = bitmapHeight;                     // 记下新的高
+    prevPixelRatio   = pixelRatio;                       // 记下新的像素比
+
+    canvas.width  = bitmapWidth;                         // 设置 canvas 位图宽
+    canvas.height = bitmapHeight;                        // 设置 canvas 位图高
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);  // 坐标系对齐到 CSS 像素
   }
-  const out = { key: key, rise: rise, set: set, seam: seam };
-  if (isSun) riseSetCache.sun = out; else riseSetCache.moon = out;
-  return out;
-}
 
-// 单个天体的完整解算：X = 直射经度，Y = 真高度角，升落由 h = 0 解出
-function solveBody(now, isSun){
-  const lon = bodyLon(now, isSun);
-  const alt = altitude(now, isSun);
-  const rs  = riseSet(isSun, now);
+  /* ============================================================
+     坐标映射
+     ============================================================ */
+  function xOfLon(lon) {                                 // 经度 → 画布 x（中心取 LAYOUT.cx）
+    const t = mod360(359 - lon) / 360;                   // 归一化到 0~1（左端 359°，右端 0°）
+    return LAYOUT.cx - LAYOUT.hz / 2 + t * LAYOUT.hz;  // 映射到地平线范围
+  }
+  function yOfAlt(alt) {                                 // 高度角 → 画布 y（中心取 LAYOUT.cy）
+    return LAYOUT.cy - alt * LAYOUT.ppdY;                // 中心线减去高度角 × 每度像素
+  }
 
-  const out = {
-    lon: lon,
-    x: XAxisStart + lonPx(lon),
-    y: yOfAltitude(alt),
-    alt: alt,
-    state: alt > altitude(now - 120, isSun) ? "上升" : "下降",
-    rise: rs.rise,
-    set: rs.set,
-    riseX: null,
-    setX: null,
-    riseFirst: true,
-    isSun: isSun              // 极昼极夜要用它选措辞（太阳才叫极昼/极夜）
+  /* ============================================================
+     星历常量与基础函数
+     ============================================================ */
+  const D2R = Math.PI / 180;                             // 度 → 弧度
+  const R2D = 180 / Math.PI;                             // 弧度 → 度
+  const EPS = 23.4392911 * D2R;                          // 黄赤交角（约 23.44°），弧度
+
+  function mod360(v) { return ((v % 360) + 360) % 360; } // 角度归一化到 [0, 360)
+  function jdOf(sec) { return sec / 86400 + 2440587.5; } // Unix 秒 → 儒略日
+  function centuryOf(jd) { return (jd - 2451545.0) / 36525; }  // 儒略日 → 世纪数
+  function gmstDeg(jd) { return mod360(280.46061837 + 360.98564736629 * (jd - 2451545.0)); }  // 格林尼治平恒星时
+
+  function asinSafe(v) {                                 // 安全的 asin
+    if (!Number.isFinite(v)) return NaN;                 // 非有限数直接返回 NaN
+    return Math.asin(v < -1 ? -1 : (v > 1 ? 1 : v));     // 入参夹到 [-1, 1]
+  }
+
+  function eclToRa(lamDeg, betDeg) {                     // 黄道 → 赤经
+    const l = lamDeg * D2R, b = (betDeg || 0) * D2R;     // 黄经、黄纬转弧度
+    return mod360(Math.atan2(                            // 用 atan2 求赤经
+      Math.sin(l) * Math.cos(EPS) - Math.tan(b) * Math.sin(EPS),  // 分子
+      Math.cos(l)) * R2D);                               // 分母，最后转度
+  }
+
+  function sunLam(jd) {                                  // 太阳黄经
+    const T = centuryOf(jd);                             // 世纪数
+    const L0 = 280.46646 + 36000.76983 * T;              // 平黄经
+    const M  = (357.52911 + 35999.05029 * T) * D2R;      // 平近点角
+    const eqCenter = (1.914602 - 0.004817 * T) * Math.sin(M)  // 中心差主项
+             + 0.019993 * Math.sin(2 * M)                // 二次项
+             + 0.000289 * Math.sin(3 * M);               // 三次项
+    return L0 + eqCenter;                                // 黄经 = 平黄经 + 中心差
+  }
+  function sunRa(jd) { return eclToRa(sunLam(jd), 0); }  // 太阳赤经
+  function sunDec(jd) { return asinSafe(Math.sin(EPS) * Math.sin(sunLam(jd) * D2R)) * R2D; }  // 太阳赤纬
+
+  function moonEcl(jd) {                                 // 月亮黄经黄纬
+    const T  = centuryOf(jd);                            // 世纪数
+    const Lp = 218.3164477 + 481267.88123421 * T;        // 平黄经
+    const D  = (297.8501921 + 445267.1114034 * T) * D2R; // 平距角
+    const M  = (357.5291092 + 35999.0502909 * T) * D2R;  // 太阳平近点角
+    const Mp = (134.9633964 + 477198.8675055 * T) * D2R; // 月亮平近点角
+    const F  = (93.2720950 + 483202.0175233 * T) * D2R;  // 升交点角距
+    const lam = Lp                                       // 黄经：主项
+              + 6.289 * Math.sin(Mp)                     // + 月亮近点角主项
+              + 1.274 * Math.sin(2 * D - Mp)             // + 出差
+              + 0.658 * Math.sin(2 * D)                  // + 二均差
+              + 0.214 * Math.sin(2 * Mp)                 // + 倍近点角
+              - 0.186 * Math.sin(M)                      // - 年差
+              - 0.114 * Math.sin(2 * F);                 // - 升交点差
+    const bet = 5.128 * Math.sin(F)                      // 黄纬：主项
+              + 0.281 * Math.sin(Mp + F)                 // + 修正
+              + 0.278 * Math.sin(Mp - F)                 // + 修正
+              + 0.173 * Math.sin(2 * D - F)              // + 修正
+              + 0.055 * Math.sin(2 * D - Mp + F);        // + 修正
+    return { lam: lam, bet: bet };                       // 返回黄经黄纬
+  }
+  function moonRa(jd) { const e = moonEcl(jd); return eclToRa(e.lam, e.bet); }  // 月亮赤经
+  function moonDec(jd) {                                 // 月亮赤纬
+    const e = moonEcl(jd);                               // 取黄经黄纬
+    const lam = e.lam * D2R, bet = e.bet * D2R;          // 转弧度
+    return asinSafe(Math.sin(bet) * Math.cos(EPS)        // 赤纬公式前半
+                  + Math.cos(bet) * Math.sin(EPS) * Math.sin(lam)) * R2D;  // 后半
+  }
+
+  /* isSun 是全文唯一的布尔“天体选择器”：
+     5 个星历函数（bodyLon / altitude / solveBody / seamBefore / riseSetForRound）
+     都靠它二选一。调用点写成字面 true / false，读起来要在心里翻译一次；
+     写反不会报错，只会把太阳算成月亮。改这几处时先确认传的是哪一个。 */
+  function bodyLon(t, isSun) {                           // 直射经度；isSun: true=太阳 / false=月亮
+    const jd = jdOf(t);                                  // 转儒略日
+    return mod360((isSun ? sunRa(jd) : moonRa(jd)) - gmstDeg(jd));  // 赤经 − 恒星时
+  }
+
+  function altitude(obs, t, isSun) {                      // 高度角；obs=观测点，isSun: true=太阳 / false=月亮
+    const jd = jdOf(t);                                  // 转儒略日
+    const dec = (isSun ? sunDec(jd) : moonDec(jd)) * D2R;  // 赤纬弧度
+    const H   = (gmstDeg(jd) + obs.lon - (isSun ? sunRa(jd) : moonRa(jd))) * D2R;  // 本地时角
+    const phi = obs.lat * D2R;                           // 观测点纬度弧度
+    return asinSafe(Math.sin(phi) * Math.sin(dec)        // 高度角公式前半
+                  + Math.cos(phi) * Math.cos(dec) * Math.cos(H)) * R2D;  // 后半
+  }
+
+  function moonPhase(t) {                                // 月相
+    const jd = jdOf(t);                                  // 转儒略日
+    const elong = mod360(moonEcl(jd).lam - sunLam(jd));  // 日月黄经差
+    return { elong: elong, k: (1 - Math.cos(elong * D2R)) / 2 };  // 亮面比例
+  }
+
+  /* ============================================================
+     天色关键色表
+     ============================================================ */
+  const SKY_KEYS = [                                     // 天色关键色（按太阳高度排序）
+    { h: -90, zen: [  3,  6, 16], hz: [  5,  9, 22], nad: [  2,  4,  9] },  // 午夜
+    { h: -24, zen: [  4,  8, 20], hz: [  7, 12, 27], nad: [  3,  5, 10] },  // 深夜
+    { h: -18, zen: [  6, 11, 26], hz: [ 11, 17, 34], nad: [  4,  7, 14] },  // 天文暮光
+    { h: -12, zen: [ 14, 24, 54], hz: [ 48, 38, 68], nad: [  7, 11, 22] },  // 航海暮光
+    { h:  -8, zen: [ 24, 40, 86], hz: [104, 60, 92], nad: [  9, 15, 30] },  // 蓝调时刻
+    { h:  -5, zen: [ 34, 56,114], hz: [156, 84,100], nad: [ 12, 19, 37] },  // 民用暮光
+    { h:  -2, zen: [ 42, 72,138], hz: [212,120, 96], nad: [ 16, 24, 44] },  // 日落前
+    { h:  +1, zen: [ 52, 86,160], hz: [240,152,102], nad: [ 20, 29, 51] },  // 日落瞬间
+    { h:  +3, zen: [ 60,100,178], hz: [232,174,130], nad: [ 24, 34, 58] },  // 日落后
+    { h:  +7, zen: [ 62,114,196], hz: [210,196,168], nad: [ 28, 42, 68] },  // 黄金时刻
+    { h: +15, zen: [ 68,132,216], hz: [150,196,232], nad: [ 30, 44, 68] },  // 上午
+    { h: +40, zen: [ 72,140,224], hz: [156,200,236], nad: [ 32, 47, 72] },  // 下午
+    { h: +90, zen: [ 78,148,232], hz: [160,204,240], nad: [ 34, 50, 76] }   // 正午
+  ];
+
+  function skyMix(a, b, t) {                             // 两组颜色线性插值
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];  // 各通道按 t 插值
+  }
+  function skyCss(v) {                                   // 颜色数组 → CSS 字符串
+    return "rgb(" + Math.round(v[0]) + "," + Math.round(v[1]) + "," + Math.round(v[2]) + ")";  // 四舍五入后拼成 rgb()
+  }
+  function skyAt(h) {                                    // 给定高度角取天色
+    const k = SKY_KEYS;                                  // 引用色表
+    if (h <= k[0].h) return { zen: k[0].zen, hz: k[0].hz, nad: k[0].nad };  // 低于最低档
+    const last = k[k.length - 1];                        // 最高档
+    if (h >= last.h) return { zen: last.zen, hz: last.hz, nad: last.nad };  // 高于最高档
+    let i = 0;                                           // 找插入位置
+    while (i < k.length - 2 && h > k[i + 1].h) i++;      // 从下往上找
+    const t = (h - k[i].h) / (k[i + 1].h - k[i].h);      // 两档之间的插值系数
+    return {                                             // 返回混合后的三色
+      zen: skyMix(k[i].zen, k[i + 1].zen, t),            // 天顶色
+      hz:  skyMix(k[i].hz,  k[i + 1].hz,  t),            // 地平线色
+      nad: skyMix(k[i].nad, k[i + 1].nad, t)             // 天底色
+    };
+  }
+
+  /* ============================================================
+     状态词
+     ============================================================ */
+  const STATE_RULES = {                                  // 状态词规则表
+    polarTolerance: 0.5,                                 // 极昼极夜容差
+    east: {                                              // 东侧（还没到中天）
+      floorWord: '深夜',                                  // 最低档词
+      steps: [                                           // 从低到高的分界
+        { word: '凌晨', frac: 'depth', k: 0.750, closeUp: false },  // 夜深的 75%
+        { word: '早晨', frac: 'depth', k: 0.080, closeUp: true  },  // 夜深的 8%
+        { word: '上午', frac: 'hMax',  k: 0.220, closeUp: true  },  // 最高的 22%
+        { word: '正午', frac: 'hMax',  k: 0.990, closeUp: true  }   // 最高的 99%
+      ]
+    },
+    west: {                                              // 西侧（已过中天）
+      floorWord: '深夜',                                  // 最低档词
+      steps: [                                           // 从低到高的分界
+        { word: '半夜', frac: 'depth', k: 0.910, closeUp: false },  // 夜深的 91%
+        { word: '入夜', frac: 'depth', k: 0.560, closeUp: true  },  // 夜深的 56%
+        { word: '傍晚', frac: 'depth', k: 0.095, closeUp: false },  // 夜深的 9.5%
+        { word: '下午', frac: 'hMax',  k: 0.130, closeUp: true  },  // 最高的 13%
+        { word: '正午', frac: 'hMax',  k: 0.970, closeUp: true  }   // 最高的 97%
+      ]
+    }
   };
 
-  if (out.rise != null) out.riseX = XAxisStart + lonPx(bodyLon(out.rise, isSun));
-  if (out.set  != null) out.setX  = XAxisStart + lonPx(bodyLon(out.set,  isSun));
+  function wrap180(v) { return ((v + 180) % 360 + 360) % 360 - 180; }  // 折到 [-180, 180)
 
-  // 读数按 X 轴的先后输出：本轮之内 x 随时间单调增，所以"谁靠左"就等于"谁先到"。
-  //   日落在前也行、日出在前也行，不预设哪个是第一个。
-  out.riseFirst = (out.rise == null) ? false
-                : (out.set  == null) ? true
-                : out.rise < out.set;
-  return out;
-}
+  function calcHourState(obsLat, sunLat, h, dLon) {      // 计算状态词
+    const hMax  = 90 - Math.abs(obsLat - sunLat);        // 今天太阳最高
+    const hMin  = Math.abs(obsLat + sunLat) - 90;        // 今晚太阳最低
+    const depth = Math.abs(hMin);                        // 夜深的尺度
 
-/* ============================================================
-   画布
-   ============================================================ */
-const stage = document.getElementById("stage");
-const cv = document.getElementById("cv");
-const ctx = cv.getContext("2d");
-const mk  = document.getElementById("mk");     // 标记层：只画日月圆点和升落小点
-const mctx = mk.getContext("2d");
-/* 位图密度跟着屏幕走。
-   这一版占满整个浏览器窗口（全屏就是 1280×800），绘制坐标仍是 420×300 皮肤坐标，
-   由 setTransform 一次性放大到实际尺寸；绘制函数一行都不用改。
-   注意三点（都踩过）：
-     1. dpr 必须在函数内每次重读——窗口拖到另一块不同缩放的屏上会变；
-     2. 用 setTransform 而不是 scale——改 cv.width 会重置整个上下文状态；
-     3. 这里不含 paint()。启动那次由 init() 统一画一帧，否则同一帧会算两遍 solveBody。 */
-const view = { s: 1, ox: 0, oy: 0 };          // 本次的倍率与黑边偏移
+    if (hMax <= STATE_RULES.polarTolerance) return '极夜';  // 极夜
+    if (hMin >= -STATE_RULES.polarTolerance) return '极昼'; // 极昼
 
-function sizeCanvas(){
-  const dpr  = Math.min(window.devicePixelRatio || 1, 3);
-  const cssW = stage.clientWidth  || window.innerWidth  || W;
-  const cssH = stage.clientHeight || window.innerHeight || VIEW_H;
+    const side = dLon < 0 ? STATE_RULES.east : STATE_RULES.west;  // 东侧或西侧
+    let word = side.floorWord;                           // 初始化为最低档词
+    for (const step of side.steps) {                     // 逐档检查
+      const v = step.frac === 'hMax' ? step.k * hMax : -step.k * depth;  // 分界值
+      const passed = step.closeUp ? h >= v : h > v;      // 是否越过
+      if (!passed) break;                                // 没越过就停
+      word = step.word;                                  // 更新当前词
+    }
+    return word;                                         // 返回最终状态词
+  }
 
-  // 图只占上面那一段，底部 96px 是控件条的位置。这个高度是常量，不随控件条显隐变化，
-  //   所以收起/展开控件条时倍率一点不变、画面不跳；多出来的那 96px 只是多画一层天空。
-  const barH = (document.querySelector(".ui") || {}).offsetHeight || 96;
-  const fitH = Math.max(1, cssH - barH);
-  cv.width  = Math.round(cssW * dpr);
-  cv.height = Math.round(cssH * dpr);
+  function hourState(obs, t) {                           // 当前时刻的状态词；obs=观测点
+    const jd = jdOf(t);                                  // 转儒略日
+    return calcHourState(obs.lat, sunDec(jd), altitude(obs, t, true),  // 调用计算
+                         wrap180(obs.lon - bodyLon(t, true)));        // 传入经度差
+  }
 
-  // 等比塞进去：宽、高各算一次倍率取小的，空出来的黑边左右/上下各一半。
-  //   绝不能只按宽度算——1280×800 上按宽算会高出一截，圆点被顶出画面。
-  const s = Math.min(cssW / W, fitH / VIEW_H);
-  view.s  = s;
-  view.ox = (cssW - W * s) / 2;                 // 左右黑边
-  view.oy = (fitH - VIEW_H * s) / 2;            // 上下黑边（只按上面那一段算）
+  /* ============================================================
+     单个天体位置解算
+     ============================================================ */
+  function solveBody(obs, t, isSun, rs) {                // 解算天体位置；obs=观测点，isSun: true=太阳 / false=月亮
+    const lon = bodyLon(t, isSun);                       // 直射经度
+    const alt = altitude(obs, t, isSun);                 // 高度角
+    const altPrev = altitude(obs, t - 120, isSun);       // 2 分钟前的高度角
 
-  // 绘制坐标仍是 420×300 的皮肤坐标，只是整体上移 CROP，让标题带跑到画面外
-  ctx.setTransform(s * dpr, 0, 0, s * dpr, view.ox * dpr, (view.oy - CROP * s) * dpr);
+    return {                                             // 返回完整结果
+      lon: lon,                                          // 直射经度
+      alt: alt,                                          // 高度角
+      x: xOfLon(lon),                                    // 画布 x
+      y: yOfAlt(alt),                                    // 画布 y
+      state: alt > altPrev ? "上升" : "下降",             // 升/降
+      isSun: isSun,                                      // 是否太阳
+      riseX: rs && rs.rise != null ? xOfLon(bodyLon(rs.rise, isSun)) : null,  // 升落标记 x（升）
+      setX:  rs && rs.set  != null ? xOfLon(bodyLon(rs.set,  isSun)) : null   // 升落标记 x（落）
+    };
+  }
 
-  // 标记层跟主画布同尺寸、同变换，只是画在更上面一层
-  mk.width  = cv.width;
-  mk.height = cv.height;
-  mctx.setTransform(s * dpr, 0, 0, s * dpr, view.ox * dpr, (view.oy - CROP * s) * dpr);
+  /* ============================================================
+     接缝：找 t 前后最近的一次"圆点从右端滑出"时刻
+     ============================================================ */
+  /* 画布左端的“起点”：λ 走到 359° 的那一刻（天体从左边进场）。
+     接缝本身是 λ 过 0°（右端出场），两者相差 1°（约 4 分钟）。
+     把接缝挪到 λ=359，一圈正好等于画布上一次从左到右的完整扫过，
+     圈内两件的先后必然等于画布上两点的左右。 */
+  function leftEdgeAfter(wrapT, isSun) {                 // wrapT 处 λ=0；返回其后的 λ=359 时刻
+    let lo = wrapT, hi = wrapT + 600;                    // 600 秒内必到 359°
+    for (let k = 0; k < 24; k++) {                       // 收敛到秒级
+      const m = (lo + hi) / 2;                           // 中点
+      if (bodyLon(m, isSun) >= 359) lo = m; else hi = m; // 前段 λ≥359，后段 λ<359
+    }                                                    // 二分结束
+    return Math.round((lo + hi) / 2);                    // 返回 λ=359 的时刻
+  }                                                      // 结束
 
-  // 观感单位：皮肤的 1 单位在这块屏上是 s 个 CSS 像素，所以 1 CSS 像素 = 1/s 皮肤单位
-  U = 1 / s;
-}
+  function seamBefore(t, isSun) {                        // 找 t 之前最近一次接缝；isSun: true=太阳 / false=月亮
+    let a = t, lamA = bodyLon(a, isSun);                 // 从 t 出发
+    for (let i = 0; i < 200; i++) {                      // 最多往回扫 200 步
+      const b = a - 1800, lamB = bodyLon(b, isSun);      // 退 30 分钟
+      if (lamB - lamA < -180) {                          // 倒退跨接缝（λ 从大跳到小）
+        let lo = b, hi = a;                              // 二分区间
+        for (let k = 0; k < 26; k++) {                   // 26 次收敛到秒级
+          const m = (lo + hi) / 2;                       // 中点
+          if (bodyLon(m, isSun) < 180) lo = m; else hi = m;  // 判断在哪一侧
+        }
+        return leftEdgeAfter(Math.round((lo + hi) / 2), isSun);  // 挪到 λ=359（画布左端）
+      }
+      a = b; lamA = lamB;                                // 继续往前
+    }
+    return null;                                         // 没找到
+  }
 
-// 容器内坐标 -> 皮肤坐标
-const px = function(x){ return ContainerX + x; };
-const py = function(y){ return ContainerY + y; };
+  function seamAfter(seam, isSun) {                      // 找 seam 之后最近一次接缝
+    let a = seam + 1, lamA = bodyLon(a, isSun);          // 从 seam 之后 1 秒开始
+    for (let i = 0; i < 200; i++) {                      // 最多往前扫 200 步
+      const b = a + 1800, lamB = bodyLon(b, isSun);      // 前进 30 分钟
+      if (lamB - lamA > 180) {                           // 前进跨接缝（λ 从小跳到大）
+        let lo = a, hi = b;                              // 二分区间
+        for (let k = 0; k < 26; k++) {                   // 26 次收敛到秒级
+          const m = (lo + hi) / 2;                       // 中点
+          if (bodyLon(m, isSun) < 180) lo = m; else hi = m;  // 判断在哪一侧
+        }
+        return leftEdgeAfter(Math.round((lo + hi) / 2), isSun);  // 挪到 λ=359（画布左端）
+      }
+      a = b; lamA = lamB;                                // 继续往前
+    }
+    return null;                                         // 没找到
+  }
 
-/* 天色：按太阳高度角在几张关键色之间插值。
-   −18° 以下算夜，−18°~0° 是晨昏，0° 以上是白天；h = 0 那一档故意偏暖（日出日落）。
-   三段色：天顶 / 地平线 / 天底。暖色只放在地平线那一圈——日出日落是地平线在烧，
-   把暖色放到顶端就成了一片棕；颜色整体压暗，主角仍是那两个圆点。
-   关键色在地平线附近排得很密（每 2~4 度一档）：稀疏的话，线性插值会在每一档"折一下"，
-   看起来就是颜色变到一半突然换方向。 */
-const SKY_KEYS = [
-  { h: -90, zen: [ 3,  5, 11], hz: [ 4,  6, 12], nad: [ 2,  3,  6] },
-  { h: -18, zen: [ 5,  7, 15], hz: [ 6,  8, 17], nad: [ 3,  4,  8] },
-  { h: -12, zen: [ 9, 11, 26], hz: [16, 15, 30], nad: [ 4,  5, 11] },
-  { h:  -8, zen: [14, 16, 38], hz: [34, 26, 42], nad: [ 5,  6, 13] },
-  { h:  -4, zen: [21, 23, 52], hz: [72, 42, 44], nad: [ 6,  7, 15] },
-  { h:  -1, zen: [26, 29, 62], hz: [108, 60, 45], nad: [ 7,  8, 16] },
-  { h:  +1, zen: [28, 33, 70], hz: [118, 72, 52], nad: [ 8,  9, 18] },
-  { h:  +4, zen: [29, 38, 78], hz: [104, 82, 66], nad: [ 8, 11, 22] },
-  { h:  +8, zen: [29, 43, 88], hz: [80, 86, 100], nad: [ 9, 13, 27] },
-  { h: +15, zen: [30, 50, 100], hz: [58, 82, 114], nad: [10, 16, 32] },
-  { h: +40, zen: [32, 60, 112], hz: [48, 76, 118], nad: [12, 20, 38] },
-  { h: +90, zen: [33, 63, 116], hz: [46, 74, 118], nad: [13, 22, 40] }
-];
-function skyMix(a, b, t){
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
-function skyCss(v){
-  return "rgb(" + Math.round(v[0]) + "," + Math.round(v[1]) + "," + Math.round(v[2]) + ")";
-}
-function skyAt(h){
-  const k = SKY_KEYS;
-  if (h <= k[0].h) return { zen: k[0].zen, hz: k[0].hz, nad: k[0].nad };
-  const last = k[k.length - 1];
-  if (h >= last.h) return { zen: last.zen, hz: last.hz, nad: last.nad };
-  let i = 0;
-  while (i < k.length - 2 && h > k[i + 1].h) i++;
-  const t = (h - k[i].h) / (k[i + 1].h - k[i].h);
-  return {
-    zen: skyMix(k[i].zen, k[i + 1].zen, t),
-    hz:  skyMix(k[i].hz,  k[i + 1].hz,  t),
-    nad: skyMix(k[i].nad, k[i + 1].nad, t)
+  /* ============================================================
+     一轮内的升落求解
+     ============================================================ */
+  function findRiseSetInRound(obs, startT, endT, isSun) {  // 区间内解升落；obs=观测点
+    let prevAlt = altitude(obs, startT, isSun);         // 起点高度
+    let rise = null, set = null;                         // 升落结果占位
+    const STEP = 600;                                    // 10 分钟一步
+
+    let t = startT;                                      // 从起点开始
+    while (t < endT) {                                   // 循环到终点
+      const next = Math.min(t + STEP, endT);             // 下一步时刻（不超终点）
+      const nextAlt = altitude(obs, next, isSun);             // 下一步高度
+      if (prevAlt * nextAlt < 0) {                       // 高度变号 = 有穿越
+        let lo = t, hi = next, loAlt = prevAlt;          // 二分区间
+        for (let k = 0; k < 25; k++) {                   // 25 次收敛
+          const m = (lo + hi) / 2;                       // 中点
+          const mAlt = altitude(obs, m, isSun);               // 中点高度
+          if (mAlt * loAlt < 0) hi = m;                  // 穿越在左半
+          else { lo = m; loAlt = mAlt; }                 // 穿越在右半
+        }
+        const crossT = (lo + hi) / 2;                    // 穿越时刻
+        if (nextAlt > prevAlt) { if (rise == null) rise = crossT; }  // 后一步更高 → 升起
+        else                   { if (set  == null) set  = crossT; }  // 后一步更低 → 落下
+        if (rise != null && set != null) break;          // 两个都找到就停
+      }
+      t = next;                                          // 前进
+      prevAlt = nextAlt;                                 // 记下当前高度
+    }
+    return { rise: rise, set: set };                     // 返回结果
+  }
+
+  /* 一轮升落缓存 */
+  const riseSetCache = { sun: null, moon: null };        // 太阳和月亮各一份缓存
+
+  function riseSetForRound(obs, isSun, t) {              // 当前轮的升落；obs=观测点，isSun: true=太阳 / false=月亮
+    const seam = seamBefore(t, isSun);                   // 找当前轮的起点（接缝）
+    const obsKey = obs.lat + '|' + obs.lon;              // 观测点标识
+    const key = (seam == null ? 'n' + Math.floor(t / 3600) : seam) + '|' + obsKey;  // 缓存键
+    const cache = isSun ? riseSetCache.sun : riseSetCache.moon;  // 对应缓存
+    if (cache && cache.key === key) return cache;        // 缓存命中
+
+    let rise = null, set = null;                         // 结果占位
+    if (seam != null) {                                  // 有接缝才解
+      const seamEnd = seamAfter(seam, isSun);            // 找本轮终点
+      if (seamEnd != null) {                             // 找到终点才继续
+        const rs = findRiseSetInRound(obs, seam, seamEnd, isSun);  // 区间内解升落
+        rise = rs.rise;                                  // 升起时刻
+        set  = rs.set;                                   // 落下时刻
+      }
+    }
+
+    const out = { key: key, rise: rise, set: set, seam: seam };  // 组装结果
+    if (isSun) riseSetCache.sun = out;                   // 更新太阳缓存
+    else       riseSetCache.moon = out;                  // 更新月亮缓存
+    return out;                                          // 返回
+  }
+
+  /* ============================================================
+     星星数据：固定种子生成一次
+     ============================================================ */
+  const STARS = (function () {                           // IIFE 生成星星数组
+    let seed = 20261126;                                 // 固定种子
+    const rnd = function () {                            // xorshift32 伪随机
+      seed ^= seed << 13;                                // 左移 13 位异或
+      seed ^= seed >>> 17;                               // 无符号右移 17 位异或
+      seed ^= seed << 5;                                 // 左移 5 位异或
+      return ((seed >>> 0) % 100000) / 100000;           // 归一化到 0~1
+    };
+    const out = [];                                      // 结果数组
+    for (let i = 0; i < CONFIG.art.starCount; i++) {         // 逐颗生成
+      out.push({                                         // 加入一颗
+        x: rnd(),                                        // 归一化 x
+        y: rnd(),                                        // 归一化 y
+        r: 0.55 + rnd() * 0.85,                          // 半径
+        a: 0.20 + rnd() * 0.75,                          // 亮度
+        w: rnd()                                         // 色温随机值
+      });
+    }
+    return out;                                          // 返回
+  })();
+
+  function drawStars(starAlpha) {                        // 画星星
+    if (starAlpha < CONFIG.art.stars.skipAlpha) return;                        // 太亮时跳过
+    const yMax = LAYOUT.cy - CONFIG.art.starMinAltitude * LAYOUT.ppdY;  // 星星区下边界
+    if (yMax <= 0) return;                               // 无可用空间
+    const x0 = LAYOUT.cx - LAYOUT.hz / 2;                // 星星区左边界
+    for (let i = 0; i < STARS.length; i++) {             // 逐颗画
+      const st = STARS[i];                               // 取一颗
+      const bright = st.a * starAlpha * (1 - st.y * CONFIG.art.stars.horizonDim);  // 实际亮度（近地平线减暗）
+      if (bright < CONFIG.art.stars.skipAlpha) continue;                       // 太暗跳过
+      ctx.beginPath();                                   // 新路径
+      ctx.arc(x0 + st.x * LAYOUT.hz, st.y * yMax, st.r, 0, Math.PI * 2);  // 圆
+      ctx.fillStyle = st.w > CONFIG.art.starWarmThreshold    // 色温分两种
+        ? 'rgba(255,236,208,' + bright.toFixed(2) + ')'  // 偏暖
+        : 'rgba(220,234,255,' + bright.toFixed(2) + ')'; // 偏冷
+      ctx.fill();                                        // 填充
+    }
+  }
+
+  function drawMark(x, y, color) {                       // 升落标记
+    ctx.save();                                          // 保存状态
+    ctx.fillStyle = color;                               // 颜色
+    ctx.beginPath();                                     // 新路径
+    ctx.arc(x, y, CONFIG.art.markRadius, 0, Math.PI * 2);    // 圆点
+    ctx.fill();                                          // 填充
+    ctx.restore();                                       // 恢复状态
+  }
+
+  function drawObserverTick(x) {                         // 观测点刻度
+    const h = CONFIG.art.observerTickHeight;              // 半高
+    ctx.save();                                          // 保存状态
+    ctx.strokeStyle = wa('65');           // 颜色
+    ctx.lineWidth = 1;                                   // 线宽
+    ctx.beginPath();                                     // 新路径
+    ctx.moveTo(x, LAYOUT.cy - h);                          // 顶部
+    ctx.lineTo(x, LAYOUT.cy + h);                          // 底部
+    ctx.stroke();                                        // 描边
+    ctx.restore();                                       // 恢复
+  }
+
+  /* ============================================================
+     天色绘制
+     ============================================================ */
+  function drawSky(sunAlt, moonAlt, moonK, cssWidth, cssHeight) {  // 画天色
+    const sc = skyAt(sunAlt);                            // 取当前天色
+
+    const moonUp  = moonAlt <= 0 ? 0 : Math.min(1, moonAlt / CONFIG.art.sky.moonUpDiv);    // 月亮高度因子
+    const nightD  = clamp(-sunAlt / CONFIG.art.twilight.nightFullAt, 0, 1);  // 太阳深度因子
+    const moonlit = Math.pow(moonK, CONFIG.art.sky.moonlitPow) * moonUp * nightD;          // 月光强度
+
+    const MOON_ZEN = [32, 52, 94];                       // 月光下的天顶基准色
+    const MOON_HZ  = [48, 68,108];                       // 月光下的地平线基准色
+    const MOON_NAD = [18, 26, 44];                       // 月光下的天底基准色
+    const zenC = skyMix(sc.zen, MOON_ZEN, CONFIG.art.sky.moonlitMix * moonlit);  // 混合天顶色
+    const hzC  = skyMix(sc.hz,  MOON_HZ,  CONFIG.art.sky.moonlitMix * moonlit);  // 混合地平线色
+    const nadC = skyMix(sc.nad, MOON_NAD, CONFIG.art.sky.moonlitMix * moonlit);  // 混合天底色
+
+    const hzLowC = skyMix(hzC, nadC, CONFIG.art.sky.hzLowMix);              // 地平线以下起始色
+
+    const hzT = 0.5;                                     // 地平线在渐变中的位置
+    const sky = ctx.createLinearGradient(0, 0, 0, cssHeight);  // 从上到下的渐变
+    sky.addColorStop(0,          skyCss(zenC));          // 顶端：天顶色
+    sky.addColorStop(hzT - 0.20, skyCss(skyMix(zenC, hzC, 0.55)));  // 天顶→地平线中点
+    sky.addColorStop(hzT,        skyCss(hzC));           // 地平线：地平线色
+    sky.addColorStop(hzT + 0.02, skyCss(hzLowC));        // 地平线下 2%：快速过渡
+    sky.addColorStop(hzT + 0.18, skyCss(nadC));          // 地平线下 18%：完全暗
+    sky.addColorStop(1,          skyCss(nadC));          // 底部保持
+    ctx.fillStyle = sky;                                 // 用渐变填充
+    ctx.fillRect(0, 0, cssWidth, cssHeight);             // 铺满画布
+
+    return moonlit;                                      // 返回月光强度供星空使用
+  }
+
+  /* ============================================================
+     太阳图标
+     ============================================================ */
+  function drawSun(x, y) {                               // 画太阳
+    const glowRadius = CONFIG.art.sunTipRadius * CONFIG.art.sun.glowRadiusMul;          // 光晕半径
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);  // 径向渐变
+    glow.addColorStop(0,   'rgba(255,215,0,' + CONFIG.art.sun.glowCore + ')');       // 圆心最亮
+    glow.addColorStop(.45, 'rgba(255,215,0,' + CONFIG.art.sun.glowMid + ')');       // 中部
+    glow.addColorStop(1,   'rgba(255,215,0,0)');         // 边缘透明
+    ctx.fillStyle = glow;                                // 填充样式
+    ctx.beginPath();                                     // 新路径
+    ctx.arc(x, y, glowRadius, 0, Math.PI * 2);           // 光晕圆
+    ctx.fill();                                          // 填充光晕
+
+    const spikes = CONFIG.art.sun.spikes;                                    // 8 个尖角
+    ctx.beginPath();                                     // 新路径
+    for (let i = 0; i < spikes * 2; i++) {               // 16 个顶点
+      const angle = (Math.PI / spikes) * i - Math.PI / 2;  // 顶点角度
+      const radius = (i % 2 === 0) ? CONFIG.art.sunTipRadius : CONFIG.art.sunCoreRadius;  // 交替内外半径
+      const px = x + Math.cos(angle) * radius;           // 顶点 x
+      const py = y + Math.sin(angle) * radius;           // 顶点 y
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);  // 连成星形
+    }
+    ctx.closePath();                                     // 闭合路径
+    ctx.fillStyle = 'rgba(255,215,0,.95)';               // 星形填充色
+    ctx.fill();                                          // 填充
+
+    ctx.beginPath();                                     // 新路径
+    ctx.arc(x, y, CONFIG.art.sunCoreRadius, 0, Math.PI * 2); // 核心圆
+    ctx.fillStyle = CONFIG.art.sun.coreColor;                           // 核心颜色
+    ctx.fill();                                          // 填充
+  }
+
+  /* ============================================================
+     月亮图标
+     ============================================================ */
+  function drawMoon(x, y, k, litRight) {                 // 画月亮
+    const R = CONFIG.art.moonRadius;                         // 外圆半径
+    const glowRadius = R * CONFIG.art.moon.glowRadiusMul;                          // 光晕半径
+    const glowA = CONFIG.art.moon.glowAlpha * Math.min(1, k * CONFIG.art.moon.glowK);             // 光晕随亮面比例淡入（新月无晕）
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);  // 径向渐变
+    glow.addColorStop(0, 'rgba(30,144,255,' + glowA + ')');  // 圆心
+    glow.addColorStop(1, 'rgba(30,144,255,0)');          // 边缘透明
+    ctx.fillStyle = glow;                                // 填充样式
+    ctx.beginPath();                                     // 新路径
+    ctx.arc(x, y, glowRadius, 0, Math.PI * 2);           // 光晕圆
+    ctx.fill();                                          // 填充
+
+    const dashK = Math.min(1, k / CONFIG.art.moon.dashK);                 // 亮面越小，暗盘越实（0~1）
+    const discA = CONFIG.art.moon.discBase + CONFIG.art.moon.discAmp * (1 - dashK * dashK * (3 - 2 * dashK));  // 4% ~ 8.5% 平滑过渡
+    ctx.beginPath();                                     // 暗盘：整圆轮廓
+    ctx.arc(x, y, R, 0, Math.PI * 2);                    // 整圆
+    ctx.fillStyle = 'rgba(140,180,235,' + discA + ')';   // 极淡暗盘（新月也保留轮廓）
+    ctx.fill();                                          // 填充
+
+    if (k <= 0.005) return;                              // 新月：亮面趋零，只留极淡暗盘
+    const kk = Math.min(1, k);                           // 亮面比例（0 = 新月，全暗）
+    const a = Math.abs(2 * kk - 1) * R;                  // 明暗界线横向半轴
+    ctx.save();                                          // 保存状态
+    ctx.translate(x, y);                                 // 移到圆心
+    if (!litRight) ctx.scale(-1, 1);                     // 南半球镜像
+    ctx.beginPath();                                     // 新路径
+    ctx.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, false);  // 右半圆
+    ctx.ellipse(0, 0, a, R, 0, Math.PI / 2, -Math.PI / 2, kk < 0.5);  // 左半椭圆弧
+    ctx.closePath();                                     // 闭合
+    ctx.fillStyle = '#1E90FF';                           // 填充色
+    ctx.fill();                                          // 填充
+    ctx.restore();                                       // 恢复
+  }
+
+  /* ============================================================
+     高度参考线（±30°、±60°）
+     ============================================================ */
+  function drawAltitudeGuides() {                         // 画高度参考线
+    ctx.save();                                          // 保存状态
+    ctx.lineWidth = 1;                                   // 线宽
+    ctx.font = '10px "Trebuchet MS","Microsoft YaHei",sans-serif';  // 字体
+    ctx.textAlign = 'left';                              // 文字左对齐
+    ctx.textBaseline = 'middle';                         // 文字垂直居中
+
+    for (const a of [-60, -30, 30, 60]) {                // 四个高度角
+      const gy = yOfAlt(a);                             // 对应画布 y
+      if (gy < 0 || gy > LAYOUT.h) continue;             // 超出画布跳过
+
+      ctx.strokeStyle = 'rgba(150,175,210,.085)';        // 极淡颜色
+      ctx.beginPath();                                   // 新路径
+      ctx.moveTo(LAYOUT.axisL, gy);                      // 左端
+      ctx.lineTo(LAYOUT.axisR, gy);                     // 右端
+      ctx.stroke();                                      // 描边
+
+      ctx.fillStyle = wa('22');           // 文字颜色
+      ctx.fillText((a > 0 ? '+' : '−') + Math.abs(a) + '°', LAYOUT.axisR + CONFIG.layout.edgePad + 6, gy);  // 右端刻度文字
+    }
+    ctx.restore();                                       // 恢复状态
+  }
+
+  /* ============================================================
+     主绘制
+     ============================================================ */
+  function renderScene(sun, moon, phase, cssWidth, cssHeight) {  // 主绘制
+    const centerX = LAYOUT.cx;                             // 画布水平中心
+    const centerY = LAYOUT.cy;                             // 画布垂直中心
+    const axisLeft  = LAYOUT.axisL;                        // 轴左端
+    const axisRight = LAYOUT.axisR;                        // 轴右端
+
+    const moonlit = drawSky(sun.alt, moon.alt, phase.k, cssWidth, cssHeight);  // 1. 天色
+
+    const starAlpha = clamp(-sun.alt / CONFIG.art.twilight.starsOutAt, 0, 1) * (1 - 0.55 * moonlit);  // 星空亮度
+    drawStars(starAlpha);                               // 2. 星星
+
+    drawAltitudeGuides();                                // 3. 高度参考线
+
+    ctx.strokeStyle = 'rgba(235,242,255,.6)';            // 地平线颜色
+    ctx.lineWidth = 1;                                   // 线宽
+    ctx.beginPath();                                     // 新路径
+    ctx.moveTo(axisLeft  - CONFIG.layout.edgePad, centerY);     // 左端（含延长）
+    ctx.lineTo(axisRight + CONFIG.layout.edgePad, centerY);     // 右端（含延长）
+    ctx.stroke();                                        // 4. 地平线
+
+    ctx.strokeStyle = wa('07');           // 端线颜色
+    ctx.beginPath();                                     // 新路径
+    for (const ex of [axisLeft, axisRight]) {            // 两端
+      ctx.moveTo(ex, 0);                                 // 从画布顶
+      ctx.lineTo(ex, cssHeight);                         // 到画布底
+    }
+    ctx.stroke();                                        // 5. 端线
+
+    drawObserverTick(xOfLon(OBSERVER.lon));              // 6. 观测点刻度
+
+    if (sun.riseX  != null) drawMark(sun.riseX,  centerY, 'rgba(255,215,0,.75)');  // 7a. 太阳升起标记
+    if (sun.setX   != null) drawMark(sun.setX,   centerY, 'rgba(255,215,0,.55)');  // 7b. 太阳落下标记
+    if (moon.riseX != null) drawMark(moon.riseX, centerY, 'rgba(30,144,255,.75)'); // 7c. 月亮升起标记
+    if (moon.setX  != null) drawMark(moon.setX,  centerY, 'rgba(30,144,255,.55)'); // 7d. 月亮落下标记
+
+    ctx.save();                                          // 8. 保存状态（跨界绘制）
+    ctx.beginPath();                                     // 新裁剪路径
+    ctx.rect(axisLeft, 0, LAYOUT.hz, cssHeight);  // 裁剪到轴范围
+    ctx.clip();                                          // 应用裁剪
+
+    drawSun(sun.x - LAYOUT.hz, sun.y);        // 太阳左副本
+    drawSun(sun.x, sun.y);                               // 太阳本体
+    drawSun(sun.x + LAYOUT.hz, sun.y);        // 太阳右副本
+
+    // 月相亮面左右按“观测者抬头望天空”的真实透视翻转：北半球面朝南、南半球面朝北，
+    // 东西左右相反，所以南半球镜像。注意画布横轴是经度轴（东在右），不是人眼视野；
+    // 镜像后亮面不指向画布上的太阳像素，这是写实透视的取舍，不是坐标 bug。
+    const litRight = (phase.elong < 180) === (OBSERVER.lat >= 0);  // 亮面朝向
+    drawMoon(moon.x - LAYOUT.hz, moon.y, phase.k, litRight);  // 月亮左副本
+    drawMoon(moon.x, moon.y, phase.k, litRight);         // 月亮本体
+    drawMoon(moon.x + LAYOUT.hz, moon.y, phase.k, litRight);  // 月亮右副本
+
+    ctx.restore();                                       // 恢复状态
+
+    ctx.save();                                          // 9. 保存状态（轴标题）
+    ctx.font = 'bold 11px "Trebuchet MS","Microsoft YaHei",sans-serif';  // 字体
+    ctx.fillStyle = wa('22');             // 极淡色
+    ctx.textAlign = 'center';                            // 居中
+    ctx.textBaseline = 'middle';                         // 垂直居中
+    ctx.fillText('经度 · 一圈 360°（东在左，西在右）', centerX, 16);  // 轴标题
+    ctx.restore();                                       // 恢复状态
+  }
+
+  /* ============================================================
+     DOM 更新辅助
+     ============================================================ */
+  function setText(el, text) {                           // 设置文本（内容没变就跳过）
+    if (el.textContent !== text) el.textContent = text;  // 内容不同才写
+  }
+  function setNum(el, html) {                            // 设置 HTML（内容没变就跳过）
+    if (el.innerHTML !== html) el.innerHTML = html;      // 内容不同才写
+  }
+
+  /* ============================================================
+     事件时刻格式化
+     ============================================================ */
+  const WA_CACHE = {};                                   // 白色档位缓存（同一档只读一次 CSS）
+  const WA_STYLE = getComputedStyle(document.documentElement);  // 根样式
+  function wa(k) {                                       // 用法：wa('65') → "rgba(255,255,255,0.65)"
+    if (WA_CACHE[k] == null) {                           // 没缓存才读
+      WA_CACHE[k] = WA_STYLE.getPropertyValue('--w-' + k).trim();  // 读 :root 里的同一档
+    }
+    return 'rgba(255,255,255,' + WA_CACHE[k] + ')';      // 拼成 canvas 能吃的颜色
+  }
+
+  function pad2(n) { return n < 10 ? "0" + n : "" + n; } // 两位数补零
+
+  /* ============================================================
+     时区口径（只记录，不校验、不提示）
+     1. 界面上所有钟点都是“设备本地时间”：formatEventParts / fmtClock 里的
+        new Date(...) / getHours() 走的就是设备时区，程序从不自己换算时区。
+     2. 前提：使用者被假定就站在卡片上显示的那个经纬度上，且系统时区开着“自动”。
+        经纬度允许手填（用于修正定位偏差），手填后这个前提可能不成立——
+        那时显示的钟点会与窗外差一个整时区，而画面本身不会报错。
+     3. 网页读不到系统里“自动设置时区”这个开关，只能拿到当前时区
+        （Intl.DateTimeFormat().resolvedOptions().timeZone）和它此刻的偏移，
+        所以这一版不做任何校验，也不弹提示。
+     4. 移植者若要补这个功能：先用经纬度求出该地应有的 IANA 时区（内置一张粗略
+        时区矩形表，约 100 条即可；或联网反查），再取该时区“此刻”的偏移（必须
+        含夏令时），与设备偏移比较，不一致就在观测点卡片上加一行提示。
+        注意不要用 round(经度 / 15) 直接推：中国全境统一 UTC+8，按经度算会把
+        新疆（约 87°E）判成 UTC+6，把正确设置的设备误报成错的。
+     ============================================================ */
+  function formatEventParts(time, refTime) {             // 拆成日期前缀 + 时分
+    if (time == null) return { day: "", hm: "—" };       // 空值占位
+    const d = new Date(time * 1000);                     // 事件日期对象
+    const r = new Date(refTime * 1000);                  // 参考日期对象
+    const dMid = new Date(d); dMid.setHours(0, 0, 0, 0); // 事件日零点
+    const rMid = new Date(r); rMid.setHours(0, 0, 0, 0); // 参考日零点
+    const dayDiff = Math.round((dMid - rMid) / 86400000); // 相差天数
+
+    const hm = pad2(d.getHours()) + ":" + pad2(d.getMinutes());  // 时分
+    let day = "";                                        // 日期前缀默认空
+    if (dayDiff === 1) day = "明日";                      // 明天
+    else if (dayDiff === -1) day = "昨日";                // 昨天
+    else if (dayDiff !== 0) day = (d.getMonth() + 1) + "/" + d.getDate();  // 其他日期
+    return { day: day, hm: hm };                         // 返回拆分结果
+  }
+
+  function fmtClock(d) {                                 // 时钟格式化
+    return (d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());  // 月-日 时:分
+  }
+
+  function mkSpan(cls, text) {                           // 建一个带 class 的小元素
+    const s = document.createElement('span');            // 新建 span
+    s.className = cls;                                   // 设 class
+    s.textContent = text;                                // 设文字
+    return s;                                            // 返回
+  }
+
+  function paintRiseSet(rs, el, labelRise, labelSet, isSun, alt, refTime) {  // 渲染升落行
+    if (rs.rise == null && rs.set == null) {             // 本轮无升落
+      let note;                                          // 说明文字
+      if (isSun) note = alt > 0 ? "极昼（整天不落）" : "极夜（整天不出）";  // 太阳
+      else       note = alt > 0 ? "整天不落"       : "整天不出";          // 月亮
+      if (el.__sig !== "note:" + note) {                  // 内容没变就跳过
+        el.__sig = "note:" + note;                        // 记下签名
+        el.replaceChildren(mkSpan('evn', note));          // 只换节点，不重建 HTML
+      }
+      return;                                            // 返回
+    }
+    const events = [];                                   // 事件列表
+    if (rs.rise != null) events.push({ label: labelRise, t: rs.rise });  // 升起
+    if (rs.set  != null) events.push({ label: labelSet,  t: rs.set  });  // 落下
+    events.sort(function (a, b) { return a.t - b.t; });   // 按时间排序
+
+    const rows = events.map(function (e) {               // 先把要显示的文字算出来
+      const p = formatEventParts(e.t, refTime);           // 拆分时刻
+      return { label: e.label, day: p.day, hm: p.hm };    // 一条事件的三个可见片段
+    });                                                  // 结束映射
+    const sig = rows.map(function (r) {                   // 用“真正显示的文字”当签名
+      return r.label + '|' + r.day + '|' + r.hm;          // 文字没变 = 不用动 DOM
+    }).join(',');                                        // 连接
+    if (el.__sig === sig) return;                        // 内容没变就不重建
+    el.__sig = sig;                                      // 记下签名
+
+    const frag = document.createDocumentFragment();      // 组帧
+    rows.forEach(function (r, i) {                       // 逐条事件
+      if (i) frag.appendChild(mkSpan('sep', '·'));       // 分隔点
+      frag.appendChild(mkSpan('lb',  r.label));          // 事件名槽位
+      frag.appendChild(mkSpan('day', r.day));            // 日期前缀槽位
+      const b = document.createElement('b');             // 时分槽位
+      b.textContent = r.hm;                              // 写入时分
+      frag.appendChild(b);                               // 挂上
+    });                                                  // 结束逐条
+    el.replaceChildren(frag);                            // 一次性替换
+  }
+
+  /* 卡片文字元素缓存：建一次，避免每帧 getElementById 与 HTML 重建 */
+  const EL = {                                           // 元素引用
+    word:      document.getElementById('word'),           // 状态词
+    sunState:  document.getElementById('sunState'),       // 太阳升/降
+    moonState: document.getElementById('moonState'),      // 月亮升/降
+    sunH:      document.getElementById('sunH'),           // 太阳高度
+    sunL:      document.getElementById('sunL'),           // 太阳直射
+    moonH:     document.getElementById('moonH'),          // 月亮高度
+    moonL:     document.getElementById('moonL'),          // 月亮直射
+    sunEv:     document.getElementById('sunEv'),          // 太阳升落行
+    moonEv:    document.getElementById('moonEv'),         // 月亮升落行
+    clock:     document.getElementById('clock'),          // 时钟
+    scrub:     document.getElementById('scrub')            // 进度条
   };
-}
-
-/* 星空：纯装饰。位置用固定种子生成一次，之后永不变——否则每次重绘星星都在跳。
-   x/y 都是 0..1 的归一化坐标，映射到"轴宽 × 地平线以上那一段"。
-   r 是观感半径（CSS 像素），a 是基准亮度，w 决定偏冷还是偏暖。 */
-const STARS = (function(){
-  let seed = 20261126;
-  const rnd = function(){                       // xorshift32：可复现，不依赖 Math.random
-    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
-    return ((seed >>> 0) % 100000) / 100000;
+  function valNode(host) {                               // 取卡片里已有的 <b>，没有才新建
+    return host.querySelector('b') || host.appendChild(document.createElement('b'));
+  }
+  const VAL = {                                          // 四个数值的 <b> 节点（复用模板里的占位 <b>）
+    sunH:  valNode(EL.sunH),                             // 太阳高度
+    sunL:  valNode(EL.sunL),                             // 太阳直射
+    moonH: valNode(EL.moonH),                            // 月亮高度
+    moonL: valNode(EL.moonL)                             // 月亮直射
   };
-  const out = [];
-  for (let i = 0; i < 150; i++){
-    out.push({
-      x: rnd(), y: rnd(),
-      r: 0.55 + rnd() * 0.85,
-      a: 0.20 + rnd() * 0.75,
-      w: rnd()                                  // > .62 偏暖，其余偏冷
+
+  /* ============================================================
+     统一刷新入口
+     ============================================================ */
+  /* 计算帧：只解算星历与状态，不碰画布和 DOM */
+  function computeFrame() {
+    resizeCanvas();                                      // 调整画布
+
+    const cssWidth  = stage.clientWidth;                 // 画布宽
+    const cssHeight = stage.clientHeight;                // 画布高
+    if (cssWidth === 0 || cssHeight === 0) return null;  // 不可见跳过
+
+    updateLayout(cssWidth, cssHeight);                   // 更新布局参数
+
+    const t = state.now;                                 // 当前显示时刻
+
+    const sunRS  = riseSetForRound(OBSERVER, true,  t);  // 太阳本轮升落
+    const moonRS = riseSetForRound(OBSERVER, false, t);  // 月亮本轮升落
+
+    const sun   = solveBody(OBSERVER, t, true,  sunRS);  // 太阳位置
+    const moon  = solveBody(OBSERVER, t, false, moonRS);  // 月亮位置
+    const phase = moonPhase(t);                          // 月相
+    const word  = hourState(OBSERVER, t);                 // 状态词
+
+    return { t: t, cssWidth: cssWidth, cssHeight: cssHeight,
+             sunRS: sunRS, moonRS: moonRS, sun: sun, moon: moon,
+             phase: phase, word: word };
+  }
+
+  /* 渲染帧：只画画布、写卡片，不再做星历计算 */
+  function renderFrame(f) {
+    renderScene(f.sun, f.moon, f.phase, f.cssWidth, f.cssHeight);  // 画布
+
+    setText(EL.word,      f.word);                        // 状态词
+    setText(EL.sunState,  f.sun.state);                   // 太阳升/降
+    setText(EL.moonState, f.moon.state);                  // 月亮升/降
+    setText(VAL.sunH,  fmtDeg1(f.sun.alt)  + '°');        // 太阳高度
+    setText(VAL.sunL,  fmtLonDeg(f.sun.lon) + '°');       // 太阳直射
+    setText(VAL.moonH, fmtDeg1(f.moon.alt) + '°');        // 月亮高度
+    setText(VAL.moonL, fmtLonDeg(f.moon.lon) + '°');      // 月亮直射
+
+    paintRiseSet(f.sunRS,  EL.sunEv,  '日出', '日落', true,  f.sun.alt,  f.t);  // 太阳升落
+    paintRiseSet(f.moonRS, EL.moonEv, '月出', '月落', false, f.moon.alt, f.t);  // 月亮升落
+
+    setText(EL.clock, fmtClock(new Date(f.t * 1000)));   // 时钟
+    EL.scrub.value = f.t;                                 // 进度条同步
+  }
+
+  function refreshFrame() {                              // 主刷新入口：算一帧再渲染
+    const f = computeFrame();
+    if (f == null) return;
+    renderFrame(f);
+  }
+  /* ============================================================
+     尺寸变化节流
+     ============================================================ */
+  let redrawQueued = false;                              // 是否已排队
+
+  function queueRedraw() {                               // 尺寸变化入口
+    if (redrawQueued) return;                            // 已排队，合并本次请求
+    redrawQueued = true;                                 // 标记已排队
+    requestAnimationFrame(function () {                  // 下一帧执行
+      redrawQueued = false;                              // 清除标记
+      refreshFrame();                                    // 重绘
     });
   }
-  return out;
-})();
 
-// 月亮这一帧怎么画：亮面比例、黄经差、整体透明度。drawMoonAt 读它
-const MOON_DRAW = { k: 1, elong: 180, alpha: 1 };
+  new ResizeObserver(queueRedraw).observe(stage);        // 监听舞台尺寸变化
 
-// 三个绘制原语都按「画布坐标」收参：外层要能把同一个点平移到 ±360px 的副本位置上
-function drawSunAt(g, X, Y){
-  const spikes = 8;
-  const core = 12 * U, tip = 20 * U;     // 观感半径（CSS 像素）：核心 12、尖角 20
-  g.save();
-  g.translate(X, Y);
-  g.fillStyle = "rgba(255,215,0,.95)";
-  g.beginPath();
-  for (let i = 0; i < spikes * 2; i++){
-    const ang = (Math.PI / spikes) * i - Math.PI / 2;
-    const rad = i % 2 === 0 ? tip : core;
-    const cx = Math.cos(ang) * rad, cy = Math.sin(ang) * rad;
-    if (i === 0) g.moveTo(cx, cy); else g.lineTo(cx, cy);
+  /* ============================================================
+     读数卡：非星历内容
+     ============================================================ */
+  function fmtDeg1(v) {                                  // 一位小数角度，抹掉“-0.0”
+    const s = v.toFixed(1);                              // 常规格式化
+    return s === '-0.0' ? '0.0' : s;                     // 负零改成正零
   }
-  g.closePath();
-  g.fill();
-  g.beginPath();
-  g.arc(0, 0, core, 0, Math.PI * 2);
-  g.fillStyle = "#FFE558";
-  g.fill();
-  g.restore();
-}
+  function fmtLonDeg(v) {                                // 直射经度归到 [0,360)
+    return ((Math.round(v) % 360) + 360) % 360;          // 负数也折回正区间
+  }
+  function fmtSpot(v) {                                  // 经纬度格式化
+    return Math.abs(v).toFixed(2).replace(/0+$/, "").replace(/\.$/, "");  // 保留 2 位小数，去掉尾零
+  }
+  function fillObserver() {                              // 填观测点显示
+    setNum(document.getElementById('obsTxt'),            // 写入 HTML
+        '<span class="lb">' + (OBSERVER.lon >= 0 ? "东经" : "西经") + '</span> <b>' + fmtSpot(OBSERVER.lon) + '°</b>'  // 经度
+      + '<span class="lb"> / </span>'                    // 分隔
+      + '<span class="lb">' + (OBSERVER.lat >= 0 ? "北纬" : "南纬") + '</span> <b>' + fmtSpot(OBSERVER.lat) + '°</b>'); // 纬度
+  }
+  function setObserverSource(text) {                     // 设置来源标签
+    const el = document.getElementById('obsSrc');        // 来源元素
+    setText(el, text);                                   // 写入文字
+    el.title = text;                                     // 悬停看完整来源
+  }
 
-/* 月牙：按真实月相画。
-   k = 亮面比例（0 朔 / 0.5 弦 / 1 望）。明暗界线是一条半椭圆，横向半轴 = R·|2k−1|：
-   k = 0.5 时它退化成一条直线（正好半月），k = 1 时与左半边缘重合（满月），k = 0 时与右半重合（新月）。
-   亮面朝左还是朝右，由"盈亏 + 观测者半球"决定：北半球上弦亮面朝右，南半球看到的左右相反。 */
-function drawMoonAt(g, X, Y){
-  const R = 14 * U;
-  const k = Math.min(1, Math.max(0.10, MOON_DRAW.k));   // 形状留 10% 底线：朔日也留一道细边，别让人找不到点
-  const a = Math.abs(2 * k - 1) * R;                    // 终止线横向半轴
-  const litRight = (MOON_DRAW.elong < 180) === (OBSERVER.lat >= 0);
-  g.save();
-  g.translate(X, Y);
-  if (!litRight) g.scale(-1, 1);                        // 一律按"亮面朝右"画，需要时整体镜像
-  g.beginPath();
-  g.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, false);     // 右半：月球边缘
-  g.ellipse(0, 0, a, R, 0, Math.PI / 2, -Math.PI / 2, k < 0.5);  // 左半：明暗界线
-  g.closePath();
-  g.fillStyle = "rgba(30,144,255," + MOON_DRAW.alpha.toFixed(3) + ")";
-  g.fill();
-  g.restore();
-}
+  fillObserver();                                        // 首次填观测点
+  setObserverSource("默认");                             // 首次来源
 
-/* 环形横轴的跨界画法。
-   359° 与 0° 在几何上是邻居，可画面上隔着 360px。所以把圆点按一个周期画三份
-   （左副本 / 本体 / 右副本），并裁在轴的两端之内：
-     跨接缝那一刻，右端露出左半边、左端露出右半边，两块拼起来正好是整个圆点；
-     再走一步，比例就从 1/2+1/2 变成 3/4+1/4 —— 是"滑过去"，不是"跳过去"。
-   注意裁剪线取在轴的两端（XAxisStart 与 XAxisStart+Length），不是整块画板，
-   这样两端的半个点才拼得严丝合缝，也不会和地平线两头的延长段打架。 */
-function drawWrapped(g, xLocal, yLocal, drawAt){
-  const X = px(xLocal), Y = py(yLocal);
-  g.save();
-  g.beginPath();
-  g.rect(px(XAxisStart), 0, Length, H);   // 注意走 px()：XAxisStart 是局部坐标
-  g.clip();
-  for (let k = -1; k <= 1; k++) drawAt(g, X + k * Length, Y);
-  g.restore();
-}
-
-// 升落标记：1 皮肤像素的小圆点（屏幕上约 3px），不裁剪。它不是第二个主角，只是"这里升/这里落"的记号
-function drawMark(g, x, color){
-  g.save();
-  g.fillStyle = color;
-  g.beginPath();
-  g.arc(px(x), py(HorizonY), 2.6 * U, 0, Math.PI * 2);
-  g.fill();
-  g.restore();
-}
-
-function render(now){
-  // 清屏要在"设备像素"里清整张位图：走变换后清 420×300 只能盖住中间一块，
-  //   黑边那块会留下上一帧的残影
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.restore();
-
-  // 顶部那条标题带整块不要了（CROP 已经把它切在画面外），所以这里不再画 "SUN MOON TRACKER"
-
-  const sun  = solveBody(now, true);
-  const moon = solveBody(now, false);
-
-  /* 月相与亮度。亮面比例本来就有（日月黄经差），不用另算；
-     亮度取 k^1.4 而不是 k 本身——满月有冲日效应，弦月不该按线性发亮。
-     再乘一个高度消光：贴近地平线时变暗，但限幅在 0.62，照实数算月亮就没了。 */
-  const ph = moonPhase(now);
-  MOON_DRAW.k = ph.k;
-  MOON_DRAW.elong = ph.elong;
-  MOON_DRAW.alpha = (0.42 + 0.58 * Math.pow(ph.k, 1.4))
-                  * (0.62 + 0.38 * Math.min(1, Math.max(0, moon.alt) / 25));
-
-  /* 天色 = 太阳高度角决定的基色 + 月色把夜空抬一档。
-     月色只在夜里起作用，三个因子相乘：
-       · 亮面比例 k^1.5 —— 和月亮图标用同一个口径，两处不会各说各话
-       · 月亮在地平线以上的高度 —— 落下去就不照亮了；高过 45° 算满额
-       · 太阳落得多深（−12° 以下算全黑）—— 白天月光可以忽略
-     这三个因子是自洽的：满月整夜挂在天上，新月夜里根本不在，所以"月相"和"在不在"
-     本来就是同一件事的两面。 */
-  const sc = skyAt(sun.alt);
-  const moonUp  = moon.alt <= 0 ? 0 : Math.min(1, moon.alt / 45);
-  const nightD  = Math.min(1, Math.max(0, -sun.alt / 12));
-  const moonlit = Math.pow(ph.k, 1.5) * moonUp * nightD;
-
-  const zenC = skyMix(sc.zen, [40, 54, 92],  0.58 * moonlit);
-  const hzC  = skyMix(sc.hz,  [56, 72, 112], 0.58 * moonlit);
-  const nadC = skyMix(sc.nad, [18, 24, 42],  0.58 * moonlit);
-
-  // 涂抹范围比画面宽一圈，两边的黑边也跟着变色，不会在画框边上留下一条硬缝
-  const gyTop = py(0), gyBot = H;
-  const sky = ctx.createLinearGradient(0, gyTop, 0, gyBot);
-  // 暖色收紧成一条带：地平线正中最暖，往下一小段就迅速压暗，
-  //   不这么做的话橙色会铺满半个画面，太阳反而被淹掉
-  const hzT = (py(HorizonY) - gyTop) / (gyBot - gyTop);
-  sky.addColorStop(0, skyCss(zenC));
-  sky.addColorStop(Math.max(0, hzT - 0.18), skyCss(skyMix(zenC, hzC, 0.5)));
-  sky.addColorStop(hzT, skyCss(hzC));
-  sky.addColorStop(Math.min(1, hzT + 0.16), skyCss(skyMix(hzC, nadC, 0.62)));
-  sky.addColorStop(1, skyCss(nadC));
-  ctx.fillStyle = sky;
-  ctx.fillRect(-90, gyTop - 90, W + 180, (gyBot - gyTop) + 180);
-
-  /* 星空：只画在地平线以上那一段（下半屏是"地平线下"，那里不该有星）。
-     亮度两个因子：天黑了才看得见；月光越亮把星星冲得越淡——真实夜空就是这样。 */
-  const starA = Math.min(1, Math.max(0, -sun.alt / 9)) * (1 - 0.55 * moonlit);
-  if (starA > 0.02){
-    const sx0 = px(XAxisStart), sx1 = px(XAxisStart + Length);
-    const sy0 = py(0),         sy1 = py(HorizonY);
-    for (let i = 0; i < STARS.length; i++){
-      const st = STARS[i];
-      const bright = st.a * starA * (1 - st.y * 0.45);   // 贴近地平线的暗一些
-      if (bright < 0.02) continue;
-      ctx.beginPath();
-      ctx.arc(sx0 + st.x * (sx1 - sx0), sy0 + st.y * (sy1 - sy0), st.r * U, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(" + (st.w > 0.62 ? "255,236,208" : "220,234,255") + "," + bright.toFixed(2) + ")";
-      ctx.fill();
+  /* ============================================================
+     IP 定位
+     ============================================================ */
+  function fetchJSON(url, timeoutMs) {                   // 带超时的 JSON 请求
+    const ctl = new AbortController();                   // 中断控制器
+    const timer = setTimeout(function () { ctl.abort(); }, timeoutMs);  // 超时中断
+    return fetch(url, { signal: ctl.signal, cache: "no-store" })  // 发起请求
+      .then(function (r) { return r.json(); })           // 解析 JSON
+      .catch(function () { return null; })               // 异常返回 null
+      .then(function (d) { clearTimeout(timer); return d; });  // 清计时器并返回
+  }
+  function locateByIP() {                                // IP 定位
+    const urls = ["https://ipwho.is/", "https://ipapi.co/json/"];  // 两个源
+    function trySource(i) {                              // 依次尝试
+      if (i >= urls.length) return Promise.resolve(null);  // 全部失败返回 null
+      return fetchJSON(urls[i], CONFIG.net.locateTimeoutMs).then(function (d) {  // 请求当前源
+        const lat = d ? Number(d.latitude)  : NaN;       // 解析纬度
+        const lon = d ? Number(d.longitude) : NaN;       // 解析经度
+        const refused = !d || d.success === false || d.error === true;  // 拒绝标志
+        const ok = !refused                              // 有效性检查
+                && Number.isFinite(lat) && Number.isFinite(lon)  // 有限数
+                && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;  // 范围
+        if (!ok) return trySource(i + 1);                // 失败换下一个
+        return { lat: lat, lon: lon, city: d.city || null };  // 成功返回
+      });
     }
+    return trySource(0);                                 // 从第一个源开始
   }
 
-  // 高度参考线：±30°、±60°，极淡；右端各挂一个刻度，纵轴才有刻度可读
-  ctx.lineWidth = U;
-  ctx.font = (10 * U) + 'px "Trebuchet MS","Microsoft YaHei",sans-serif';
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  for (const a of [-60, -30, 30, 60]){
-    const gy = py(yOfAltitude(a));
-    ctx.strokeStyle = "rgba(150,175,210,.085)";
-    ctx.beginPath();
-    ctx.moveTo(px(XAxisStart), gy);
-    ctx.lineTo(px(XAxisStart + Length), gy);
-    ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,.20)";
-    ctx.fillText((a > 0 ? "+" : "−") + Math.abs(a) + "°", px(XAxisStart + Length + edgePad + 8), gy);
+  /* ============================================================
+     经纬度胶囊
+     ============================================================ */
+  const locator   = document.getElementById('locator');  // 胶囊容器
+  const inputLon  = document.getElementById('inputLon'); // 经度输入框
+  const inputLat  = document.getElementById('inputLat'); // 纬度输入框
+  const closeBtn  = locator.querySelector('.locator-close');  // 收起按钮
+  const locateBtn = document.getElementById('btnLocate');     // 定位按钮
+
+  function syncLocatorInputs() {                         // 同步输入框
+    inputLon.value = OBSERVER.lon.toFixed(2);            // 经度
+    inputLat.value = OBSERVER.lat.toFixed(2);            // 纬度
   }
 
-  // 轴的两端：两道竖向细线。有了这两条边，接缝处被裁掉的半个圆点才读得成"滑出画框"，
-  //   而不是"画坏了"（1280 宽下两口相距一千多像素，没有边界就全靠猜）
-  ctx.strokeStyle = "rgba(255,255,255,.055)";
-  ctx.beginPath();
-  for (const ex of [px(XAxisStart), px(XAxisStart + Length)]){
-    ctx.moveTo(ex, py(0));
-    ctx.lineTo(ex, H);
+  function clamp(v, lo, hi) {                            // 夹到 [lo, hi]（lo/hi 顺序固定，不再各写一遍）
+    return Math.min(hi, Math.max(lo, v));
   }
-  ctx.stroke();
 
-
-  // 地平线：1 CSS 像素，颜色压到刚好能看见
-  ctx.strokeStyle = "rgba(150,175,210,.30)";
-  ctx.lineWidth = U;
-  ctx.beginPath();
-  ctx.moveTo(px(XAxisStart - edgePad), py(HorizonY));
-  ctx.lineTo(px(XAxisStart + Length + edgePad), py(HorizonY));
-  ctx.stroke();
-
-  // 标记层：清掉上一帧，再把升落小点和日月圆点画上去（这一层在读数卡之上）
-  mctx.save();
-  mctx.setTransform(1, 0, 0, 1, 0, 0);
-  mctx.clearRect(0, 0, mk.width, mk.height);
-  mctx.restore();
-
-  // 升落标记：两端的 null 各判各的。
-  //   原来只判了 riseX，setX 为 null 时 px(null) 会算出 9，在左边缘冒出个假菱形
-  if (sun.riseX != null) drawMark(mctx, sun.riseX, "rgba(255,215,0,.71)");
-  if (sun.setX  != null) drawMark(mctx, sun.setX,  "rgba(255,215,0,.59)");
-  if (moon.riseX != null) drawMark(mctx, moon.riseX, "rgba(30,144,255,.71)");
-  if (moon.setX  != null) drawMark(mctx, moon.setX,  "rgba(30,144,255,.59)");
-
-  drawWrapped(mctx, sun.x, sun.y, drawSunAt);
-  drawWrapped(mctx, moon.x, moon.y, drawMoonAt);
-
-  // 轴的两头：不在轴上挂刻度了
-  //   贴在地平线两端的字，加上左右两侧留白里本来就站着"接缝副本"的日月，
-  //   两样东西一叠，比刻度本身更碍眼。改成一注：右上角一行小字说清这条轴的方向。
-  ctx.save();
-  ctx.font = 'bold ' + (12 * U) + 'px "Trebuchet MS","Microsoft YaHei",sans-serif';
-  ctx.fillStyle = "rgba(255,255,255,.26)";
-  ctx.textAlign = "center";     // 居中挂在轴上：任何窗口宽度都不会和两端的竖线打架
-  ctx.textBaseline = "middle";
-  ctx.fillText("经度  359° → 0°", px(XAxisStart + Length / 2), py(9));
-  ctx.restore();
-
-  return { sun: sun, moon: moon };
-}
-
-/* ============================================================
-   时间控制
-   窗口以"此刻"为基准：往前 2 天、往后 5 天。
-   星历本身没有边界，所以窗口只是拖动条的行程，不再钉死在某个月份。
-   实时模式下每 30 秒把这扇窗跟着重算一次——不然挂满五天，画面就卡在窗口右端不动了。
-   ============================================================ */
-const T_OPEN = Math.floor(Date.now() / 1000);
-let MIN_T = T_OPEN - 2 * 86400;
-let MAX_T = T_OPEN + 5 * 86400;
-
-// 按基准时刻重排这扇窗（只动拖动条的行程，不碰当前画面）
-function updateWindow(base){
-  MIN_T = Math.floor(base) - 2 * 86400;
-  MAX_T = Math.floor(base) + 5 * 86400;
-  el.scrub.min = MIN_T;
-  el.scrub.max = MAX_T;
-}
-
-// live：跟着真实时间走；playing：按倍速播。两者互斥，拖一下拖动条就退出 live
-const state = { now: 0, playing: false, speed: 1800, live: true };
-
-function fmtClock(sec){
-  const d = new Date(sec * 1000);
-  return (d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
-}
-// 读数分两处变，而且两处都是"看得见的事件"：
-//   ① 越过接缝（终点）—— 时刻本身换成下一天的同一次，由 riseSet 负责；
-//   ② 跨过零点        —— "昨日/明日"这类前缀翻篇，由这里负责。
-// 前缀只能相对"现在"算，所以它必然在午夜翻。这不是 bug，是"今天/明天"这件事本身的性质：
-//   同一个 07:15，23:59 时叫"明日 07:15"，00:01 时就叫"07:15"，说的都是那一件事。
-function fmtHM(sec, ref){
-  if (sec == null) return "—";
-  const d = new Date(sec * 1000);
-  const hm = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
-  if (ref == null) return hm;
-  const r = new Date(ref * 1000);
-  const dayOf = function(o){ return Date.UTC(o.getFullYear(), o.getMonth(), o.getDate()) / 86400000; };
-  const off = dayOf(d) - dayOf(r);
-  if (off === 0) return hm;
-  if (off === 1) return "明日 " + hm;
-  if (off === -1) return "昨日 " + hm;
-  // 七天窗口内不必写月份，且"D日"比"11/28"窄，塞得进面板那个定宽的日期槽\n  return d.getDate() + "日 " + hm;
-}
-
-const el = {
-  play: document.getElementById("play"),
-  now: document.getElementById("now"),
-  scrub: document.getElementById("scrub"),
-  clock: document.getElementById("clock"),
-  word: document.getElementById("word"),
-  sunState: document.getElementById("sunState"),
-  sunH: document.getElementById("sunH"),
-  sunL: document.getElementById("sunL"),
-  sunA: document.getElementById("sunA"),
-  sunB: document.getElementById("sunB"),
-  moonState: document.getElementById("moonState"),
-  moonH: document.getElementById("moonH"),
-  moonL: document.getElementById("moonL"),
-  moonA: document.getElementById("moonA"),
-  moonB: document.getElementById("moonB"),
-  obsTxt: document.getElementById("obsTxt"),
-  inpLon: document.getElementById("inpLon"),
-  inpLat: document.getElementById("inpLat"),
-  obsSrc: document.getElementById("obsSrc"),
-  pin:    document.getElementById("pin")
-};
-
-el.scrub.min = MIN_T;
-el.scrub.max = MAX_T;
-el.scrub.step = 60;
-
-// 整轮一个升落都没有（极昼极夜）：这两个事件本来就不存在，别摆两个破折号，
-//   直接说清楚怎么回事，比"日出 —"有用得多。太阳才叫极昼/极夜，月亮就照实说。
-//   判据用 H0 而不是 0：既然一整轮都没穿过 H0，当前高度必然恒在同一侧，所以这样判是准的；
-//   而用写死的 0 会和 findCross 的阈值脱钩（H0 一旦改成 −0.833 就会自相矛盾）。
-//   兜底：seam == null（回扫 100 小时都没找到接缝）时 rise/set 也会是 null，
-//   会走到这里按当前高度说话——这是异常路径的降级表现，不是正常语义。
-function riseSetNote(b){
-  if (b.rise != null || b.set != null) return null;
-  const up = b.alt > H0;
-  if (b.isSun) return up ? "极昼（整天不落）" : "极夜（整天不出）";
-  return up ? "整天不落" : "整天不出";
-}
-
-// fmtHM 的产物拆成"日期前缀"和"时分"两段：面板里前缀有自己的一格，
-//   "明日 10:08" 再长也只在它那格里，不会挤到旁边那一对事件上去
-function fmtHMSplit(sec, ref){
-  const s = fmtHM(sec, ref);
-  const cut = s.lastIndexOf(" ");
-  return cut < 0 ? { d: "", t: s } : { d: s.slice(0, cut), t: s.slice(cut + 1) };
-}
-
-// 本轮的两个升落事件，按 X 轴先后排好：标记靠左的那个在前，标签跟着一起换位。
-//   读数用时分，格式交给各自的调用方。
-//   两处共用这一个函数——顺序只有一份定义，不会改了一处漏掉另一处。
-function orderedEvents(b, labelRise, labelSet){
-  const first  = b.riseFirst ? [labelRise, b.rise] : [labelSet, b.set];
-  const second = b.riseFirst ? [labelSet, b.set]   : [labelRise, b.rise];
-  return [{ label: first[0], t: first[1] }, { label: second[0], t: second[1] }];
-}
-
-function paintPair(b, elA, elB, labelRise, labelSet, ref){
-  // 标签和值都写在这里：升落靠左的那个排在前面，标签跟着值一起换位置，
-  //   所以标签不能写死在 HTML 里。样式沿用面板那套：灰标签 + 白数值
-  const note = riseSetNote(b);
-  if (note){
-    elA.innerHTML = '<span class="evn">' + note + '</span>';
-    elB.innerHTML = '';
-    return;
+  function readCoord(input, min, max) {                  // 读一个坐标：纯数字 + 边界夹取
+    const text = input.value.trim();                     // 去首尾空白
+    if (!/^-?\d+(\.\d+)?$/.test(text)) return null;    // 只收纯数字（可带一个负号）
+    const value = Number(text);                          // 转数字
+    if (!Number.isFinite(value)) return null;            // 防溢出
+    return clamp(value, min, max);                      // 超出范围夹到边界
   }
-  const e = orderedEvents(b, labelRise, labelSet);
-  // 三个槽位都定宽：标签 / 日期前缀 / 时分。前缀为空也照样占位，
-  //   所以"日出 07:16"和"月出 昨日 17:20"宽度一致，整行不会忽长忽短
-  const one = function(ev, x){
-    return '<span class="lb">' + ev.label + '</span>'
-         + '<span class="d">' + (x.d || '') + '</span>'
-         + '<b>' + x.t + '</b>';
+
+  function parseLinkSpot(text) {                        // 解析分享链接里的“经度_纬度”
+    if (!text) return null;                              // 没有这一段就返回空
+    const parts = text.split('_');                       // 下划线分隔成两段
+    if (parts.length !== 2) return null;                 // 必须正好两段
+    const lon = Number(parts[0].trim());                 // 经度在前
+    const lat = Number(parts[1].trim());                 // 纬度在后
+    if (!isFinite(lon) || !isFinite(lat)) return null;   // 不是数字就放弃
+    if (lon < -180 || lon > 180 || lat < -90 || lat > 90) return null;  // 越界放弃
+    return { lon: lon, lat: lat };                       // 返回坐标
+  }
+
+  function applySite(lat, lon, source, syncInputs) {     // 观测点唯一写入口（S4）
+    OBSERVER.lat = lat;                                  // 写入纬度
+    OBSERVER.lon = lon;                                  // 写入经度
+    lastSource = source;                                 // 记录来源
+    fillObserver();                                      // 刷新数字
+    setObserverSource(source);                           // 来源标签
+    if (syncInputs) syncLocatorInputs();                 // 需要时同步输入框
+    refreshFrame();                                      // 重绘
+  }
+
+  function applyLocatorInputs() {                        // 应用输入框的值
+    const lon = readCoord(inputLon, -180, 180);          // 经度：-180~180
+    const lat = readCoord(inputLat,  -90,  90);          // 纬度：-90~90
+
+    if (lon === null || lat === null) {                  // 有非法输入
+      const bad = [];                                    // 收集非法输入框
+      if (lon === null) bad.push(inputLon);              // 经度非法
+      if (lat === null) bad.push(inputLat);              // 纬度非法
+      bad.forEach(function (el) { el.classList.add('bad'); });  // 红框提示
+      clearTimeout(applyLocatorInputs._timer);           // 清掉上一次计时
+      applyLocatorInputs._timer = setTimeout(function () { // 1.2 秒后恢复
+        bad.forEach(function (el) { el.classList.remove('bad'); });  // 去红框
+        syncLocatorInputs();                             // 输入框回到当前有效值
+      }, 1200);
+      return;                                            // 站点不动
+    }
+
+    inputLon.classList.remove('bad');                    // 合法：清掉红框
+    inputLat.classList.remove('bad');                    // 合法：清掉红框
+
+    if (lon === OBSERVER.lon && lat === OBSERVER.lat) {  // 没变
+      syncLocatorInputs();                               // 把夹取后的值写回输入框
+      return;                                            // 跳过
+    }
+
+    applySite(lat, lon, "手动修正", true);                 // 统一写入（同步输入框）
+  }
+
+  /* ============================================================
+     控制面板控件
+     ============================================================ */
+  const ctrl = {                                         // 控件引用集合
+    play:  document.getElementById('btnPlay'),           // 播放按钮
+    now:   document.getElementById('btnNow'),            // 现在按钮
+    scrub: document.getElementById('scrub'),             // 进度条
+    speedButtons: document.querySelectorAll('#spd .spd-b'),  // 速度按钮
+    pin:   document.getElementById('btnPin')             // 钉住按钮
   };
-  // 本轮只有一个事件时，就只写那一个：不摆一根"—"占位，也不留半个空槽。
-  //   这种日子只出现在高纬度的过渡日（月亮开始整天不落、或开始整天不出的那两天）。
-  const have = e.filter(function(x){ return x.t != null; });
-  elA.innerHTML = one(have[0], fmtHMSplit(have[0].t, ref));
-  elB.innerHTML = have.length > 1
-    ? '<span class="sep">·</span>' + one(have[1], fmtHMSplit(have[1].t, ref))
-    : '';
-}
 
-function paint(){
-  const r = render(state.now);
-  el.scrub.value = state.now;
-  el.clock.textContent = fmtClock(state.now);
-  el.word.textContent = hourState(state.now);   // 状态词跟画面同一时刻，不各算各的
+  let rafId = 0, prevTs = 0;                             // 动画循环 ID 和上帧时间戳
 
-  el.sunState.textContent = r.sun.state;
-  el.moonState.textContent = r.moon.state;
-  // 高度角与直射经度：原先挂在悬停提示里，现在常驻读数面板——看板上不该有"凑上去才给"的数
-  // 标签统一挪到表头那一行，数值格里只剩数字——不然每个数值下面多一行小字，
-  //   而左边"太阳/上升"只有一行，读起来就永远差半行
-  el.sunH.innerHTML  = '<b>' + r.sun.alt.toFixed(1) + '°</b>';
-  el.sunL.innerHTML  = '<b>' + Math.round(r.sun.lon) + '°</b>';
-  el.moonH.innerHTML = '<b>' + r.moon.alt.toFixed(1) + '°</b>';
-  el.moonL.innerHTML = '<b>' + Math.round(r.moon.lon) + '°</b>';
-  paintPair(r.sun,  el.sunA,  el.sunB,  '日出', '日落', state.now);
-  paintPair(r.moon, el.moonA, el.moonB, '月出', '月落', state.now);
-}
+  function tick(ts) {                                    // 播放循环
+    if (!state.playing) return;                          // 未播放跳过
+    if (!prevTs) prevTs = ts;                            // 首帧初始化
+    const dt = (ts - prevTs) / 1000;                     // 帧间隔（秒）
+    prevTs = ts;                                         // 更新
 
-/* ============================================================
-   实时模式：不播放、也没被拖动条拽走的时候，每 30 秒按"此刻"重算一帧。
-   对齐到 :00 / :30 —— 每帧的钟点就是那一秒的真值，不会出现"写着 12:00、
-   画的其实是 12:00:20 的天"。算力可以忽略：一帧就是几百步扫描，30 秒一次，
-   其余时间页面完全静止，挂着不费电。
-   ============================================================ */
-const LIVE_MS = 30000;
-let liveTimer = 0;
-
-function scheduleLive(){
-  clearTimeout(liveTimer);
-  if (!state.live || state.playing) return;
-  const wait = LIVE_MS - (Date.now() % LIVE_MS);   // 下一个 30 秒整点
-  liveTimer = setTimeout(liveTick, wait);
-}
-
-function liveTick(){
-  if (state.live && !state.playing){
-    const t = Date.now() / 1000;
-    updateWindow(t);                 // 窗口跟着走，挂多久都不会顶到右端
-    state.now = clamp(t, MIN_T, MAX_T);
-    paint();
+    state.now += dt * state.speed;                       // 推进时间
+    if (state.now > MAX_T) state.now = MIN_T;            // 越过右端回左端
+    refreshFrame();                                      // 重绘
+    rafId = requestAnimationFrame(tick);                 // 下一帧
   }
-  scheduleLive();
-}
 
-/* ============================================================
-   观测点：默认 → 自动 → 手填
-   三档都落在同一个 applyObserverLocation 上，谁也不会各算一遍
-   ============================================================ */
-function fmtCoord(v){ return String(Math.round(v * 100) / 100); }
-
-function setObsSource(src, fallback){
-  el.obsSrc.textContent = src;
-  el.obsSrc.classList.toggle("warn", !!fallback);
-}
-
-// 观测点按"东经/北纬"的口径写出来——Globe 那块面板就是这么写的，
-//   一眼能看出是东经还是西经，不用回头再看符号
-function fmtSpot(v){
-  const s = Math.abs(v).toFixed(2);
-  return s.replace(/0+$/, "").replace(/\.$/, "");   // 114.5000 → 114.5，37.0620 → 37.062
-}
-
-function syncObsInputs(){
-  el.inpLon.value = fmtCoord(OBSERVER.lon);
-  el.inpLat.value = fmtCoord(OBSERVER.lat);
-  // 观测点也照面板那套写：标签灰、数值白，别把"东经"两个字也染成白的
-  el.obsTxt.innerHTML =
-      '<span class="lb">' + (OBSERVER.lon >= 0 ? "东经" : "西经") + '</span> <b>' + fmtSpot(OBSERVER.lon) + '°</b>'
-    + '<span class="lb"> / </span>'
-    + '<span class="lb">' + (OBSERVER.lat >= 0 ? "北纬" : "南纬") + '</span> <b>' + fmtSpot(OBSERVER.lat) + '°</b>';
-}
-
-function applyObserverLocation(lat, lon, src){
-  OBSERVER.lat = lat;
-  OBSERVER.lon = lon;
-  OBSERVER.src = src;
-  syncObsInputs();
-  setObsSource(src, src === '默认');
-  paint();          // 经纬度一换，高度角和升落全变，立刻重画一帧
-}
-
-// 手填：回车或点别处就生效。**任一个**框不是数字就整条忽略（两个都不动）；
-//   都是数字则各自夹到范围内（纬度 ±90、经度 ±180）后一起生效。
-function applyManualObserver(){
-  const lon = parseFloat(el.inpLon.value);
-  const lat = parseFloat(el.inpLat.value);
-  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;   // 填坏了就保持原位置，不报错
-  observerManual = true;
-  applyObserverLocation(clamp(lat, -90, 90), clamp(lon, -180, 180), '手填');
-}
-el.inpLon.addEventListener("change", applyManualObserver);
-el.inpLat.addEventListener("change", applyManualObserver);
-
-// 自动定位：向公开的 IP 归属地服务问一次，3 秒问不到就换下一个、全失败就留在默认
-//   离线、被浏览器拦、返回格式不对，都只是"继续用现在的位置"，不会把页面挂住
-function fetchJSON(url, ms){
-  const ctl = new AbortController();
-  const timer = setTimeout(function(){ ctl.abort(); }, ms);
-  return fetch(url, { signal: ctl.signal, cache: "no-store" })
-    .then(function(r){ return r.json(); })
-    .catch(function(){ return null; })
-    .then(function(d){ clearTimeout(timer); return d; });
-}
-
-function locateByIP(){
-  if (observerManual) return;
-  setObsSource("自动定位中…", false);
-
-  const urls = ["https://ipwho.is/", "https://ipapi.co/json/"];
-  const tryNext = function(i){
-    if (i >= urls.length){
-      if (!observerManual) setObsSource("默认（自动定位未成功）", true);
-      return;
+  function togglePlay() {                                // 播放/暂停切换
+    state.playing = !state.playing;                      // 切换状态
+    state.live = false;                                  // 退出实时
+    ctrl.play.textContent = state.playing ? '❚❚ 暂停' : '▶ 播放';  // 按钮文字
+    if (state.playing) {                                 // 开始播放
+      prevTs = 0;                                        // 重置时间戳
+      rafId = requestAnimationFrame(tick);               // 启动循环
+    } else {                                             // 暂停
+      cancelAnimationFrame(rafId);                       // 取消循环
     }
-    if (observerManual) return;
-    fetchJSON(urls[i], 3000).then(function(d){
-      const lat = d ? Number(d.latitude) : NaN;
-      const lon = d ? Number(d.longitude) : NaN;
-      const refused = !d || d.success === false || d.error === true;
-      const ok = !refused
-              && Number.isFinite(lat) && Number.isFinite(lon)
-              && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-      if (!ok){ tryNext(i + 1); return; }
-      if (observerManual) return;                       // 这期间你手填了，就让给你
-      applyObserverLocation(lat, lon, d.city ? "自动 · " + d.city : "自动");
+  }
+
+  function goLive() {                                    // 回到实时（点“现在”与 ESC 共用一份）
+    state.playing = false;                               // 停止播放
+    ctrl.play.textContent = '▶ 播放';                     // 恢复文字
+    cancelAnimationFrame(rafId);                         // 取消循环
+
+    const t = Date.now() / 1000;                         // 当前时刻
+    setWindow(t);                                        // 重锚窗口到当前时刻
+    state.now = Math.floor(t);                           // 时间设回现在
+    state.live = true;                                   // 开启实时
+    refreshFrame();                                      // 重绘
+  }
+
+  // 速度档位（由按钮 data-s 汇总，升序：1 分 → 60 分）；上下键在档位间步进，不循环
+  const SPEED_STEPS = Array.prototype.map.call(ctrl.speedButtons, function (b) {
+    return Number(b.dataset.s);
+  }).sort(function (a, b) { return a - b; });
+  function setSpeed(v) {                                  // 统一更新速度与按钮高亮
+    state.speed = v;
+    Array.prototype.forEach.call(ctrl.speedButtons, function (b) {
+      b.classList.toggle('on', Number(b.dataset.s) === v);
     });
-  };
-  tryNext(0);
-}
-
-/* ============================================================
-   交互：播放 / 拖动 / 变速 / 键盘 / 悬停
-   ============================================================ */
-let rafId = 0, prevTs = 0;
-function tick(ts){
-  if (!state.playing) return;
-  if (!prevTs) prevTs = ts;
-  const dt = (ts - prevTs) / 1000;
-  prevTs = ts;
-  state.now += dt * state.speed;
-  if (state.now > MAX_T) state.now = MIN_T;
-  paint();
-  rafId = requestAnimationFrame(tick);
-}
-
-el.play.addEventListener("click", function(){
-  state.playing = !state.playing;
-  state.live = false;              // 一按播放就交给倍速，不再跟真实时间
-  clearTimeout(liveTimer);
-  el.play.textContent = state.playing ? "❚❚ 暂停" : "▶ 播放";
-  if (state.playing){ prevTs = 0; rafId = requestAnimationFrame(tick); }
-  else cancelAnimationFrame(rafId);   // 暂停就停在暂停那一刻，再点「现在」才回到实时
-});
-
-/* 钉住的是下面那条控件条，读数卡始终显示。
-   钉住：控件条常驻。不钉住：鼠标停手 2.5 秒就滑下去，画面让给整张图；一动鼠标就回来。
-   收起时画布同时铺满整屏，所以收放都要重算一次位图。 */
-let pinned = false, hideTimer = 0, overBar = false;
-
-function setBarHidden(hidden){
-  if (document.body.classList.contains("bar-hidden") === hidden) return;
-  document.body.classList.toggle("bar-hidden", hidden);
-  // 这里刻意不调 sizeCanvas / paint：画布尺寸和图的比例都没变，
-  //   变化的只是"控件条压着的那条天空露不露出来"。重算反而会让整张图跳一下。
-}
-// 鼠标停在条上、或焦点在输入框里，都不算"手停了"。
-//   否则点进经纬度框之后不动鼠标，2.5 秒一到条就滑走，框也跟着看不见了。
-function barBusy(){
-  if (overBar) return true;
-  const a = document.activeElement;
-  return !!(a && a.tagName === "INPUT" && a.closest && a.closest(".ui"));
-}
-function scheduleHide(){
-  clearTimeout(hideTimer);
-  if (pinned || barBusy()) return;
-  hideTimer = setTimeout(function(){ setBarHidden(true); }, 2500);
-}
-el.pin.addEventListener("click", function(){
-  pinned = !pinned;
-  el.pin.classList.toggle("on", pinned);
-  if (pinned){ clearTimeout(hideTimer); setBarHidden(false); }
-  else scheduleHide();
-});
-document.addEventListener("mousemove", function(){
-  if (pinned) return;
-  setBarHidden(false);
-  scheduleHide();
-});
-
-// 进条不倒数、出条才倒数；输入框拿到焦点期间一律不倒数，交出焦点再重新计时
-const uiEl = document.querySelector(".ui");
-uiEl.addEventListener("mouseenter", function(){ overBar = true;  clearTimeout(hideTimer); });
-uiEl.addEventListener("mouseleave", function(){ overBar = false; scheduleHide(); });
-uiEl.addEventListener("focusin",  function(){ clearTimeout(hideTimer); });
-uiEl.addEventListener("focusout", function(){ scheduleHide(); });
-
-el.now.addEventListener("click", function(){
-  state.playing = false;
-  el.play.textContent = "▶ 播放";
-  cancelAnimationFrame(rafId);
-  const t = Date.now() / 1000;
-  updateWindow(t);
-  state.now = clamp(t, MIN_T, MAX_T);
-  state.live = true;               // 「现在」= 回到实时
-  paint();
-  scheduleLive();
-});
-
-el.scrub.addEventListener("input", function(){
-  state.playing = false;
-  state.live = false;              // 手动拖过就退出实时，别被 30 秒后那一下拽回去
-  clearTimeout(liveTimer);
-  el.play.textContent = "▶ 播放";
-  cancelAnimationFrame(rafId);
-  state.now = Number(el.scrub.value);
-  paint();
-});
-
-/* 播放速度：1 秒屏幕对应多少分钟数据，数值越小越慢 */
-const speedBtns = document.querySelectorAll(".spd-b");
-function markSpeed(){
-  for (let i = 0; i < speedBtns.length; i++){
-    speedBtns[i].classList.toggle("on",
-      Number(speedBtns[i].dataset.s) === state.speed);
+    prevTs = 0;                                         // 重置帧间隔，避免调档瞬间 dt 跳变
   }
-}
-for (let i = 0; i < speedBtns.length; i++){
-  speedBtns[i].addEventListener("click", function(){
-    state.speed = Number(this.dataset.s);
-    prevTs = 0;          // 改速度后重算帧间隔，免得第一帧跳一大步
-    markSpeed();
-  });
-}
-markSpeed();
 
-window.addEventListener("keydown", function(e){
-  // 焦点在输入框里时不要抢左右键：那是用来移光标的，不是用来拖时间的。
-  //   e.target 可能是 document（没有 closest），所以先判方法在不在
-  if (e.target && e.target.closest && e.target.closest("input,textarea")) return;
-  if (e.key === "ArrowLeft" || e.key === "ArrowRight"){
-    // 左右键也算"手动调时间"：退出实时，否则下一次整点会把画面拽回现在
-    state.live = false;
-    clearTimeout(liveTimer);
-    state.now = clamp(state.now + (e.key === "ArrowLeft" ? -600 : 600), MIN_T, MAX_T);
-    paint();
+  /* ============================================================
+     钉住功能
+     ============================================================ */
+  let pinned    = false;                                 // 是否钉住
+  let hideTimer = 0;                                     // 隐藏定时器 ID
+  let overPanel = false;                                 // 鼠标是否在面板上
+
+  function setPanelHidden(hidden) {                      // 设置面板显隐
+    if (document.body.classList.contains('bar-hidden') === hidden) return;  // 状态未变跳过
+    document.body.classList.toggle('bar-hidden', hidden);  // 切换类
   }
-});
+  function panelBusy() {                                 // 面板是否正被操作
+    if (overPanel) return true;                          // 鼠标在面板上
+    const a = document.activeElement;                    // 当前焦点元素
+    return !!(a && a.tagName === "INPUT" && a.closest && a.closest('#panel'));  // 焦点在面板内输入框
+  }
+  function scheduleHide() {                              // 安排隐藏
+    clearTimeout(hideTimer);                             // 清旧计时
+    if (pinned || panelBusy()) return;                   // 钉住或忙时不排
+    hideTimer = setTimeout(function () { setPanelHidden(true); }, CONFIG.time.panelAutoHideDelay);  // 到点隐藏
+  }
 
-/* 控件不再自动淡出：这是一块长期挂着的看板，随时可能要点一下（现在、拖动条、速度），
-   先晃鼠标才能操作反而是多一道手续。所以底栏两行常驻，只留一道细线把它和读数分开。 */
+  const panelEl = document.getElementById('panel');      // 面板元素
 
-/* 悬停提示整块去掉了：看板上不该有"把鼠标凑上去才给的信息"。
-   原来提示里的三项——状态、高度角、直射经度——现在都常驻在底栏读数行里。 */
+  /* ============================================================
+     实时刷新
+     ============================================================ */
+  function setWindow(center) {                           // 以某时刻为中心重锚时间窗口
+    MIN_T = alignMinute(center - CONFIG.time.windowDaysBack    * 86400);  // 左端
+    MAX_T = alignMinute(center + CONFIG.time.windowDaysForward * 86400);  // 右端
+    ctrl.scrub.min = MIN_T;                              // 进度条左端
+    ctrl.scrub.max = MAX_T;                              // 进度条右端
+  }
+  function liveTick() {                                  // 实时刷新一次
+    if (!state.live || state.playing) return;            // 只在实时且未播放
+    state.now = Math.floor(Date.now() / 1000);           // 同步到真实时间
+    setWindow(state.now);                                // 同步重锚窗口（每 30 秒）
+    refreshFrame();                                      // 重绘
+  }
+  function scheduleLive() {                              // 对齐到下个整 30 秒
+    const wait = CONFIG.time.liveTickMs - (Date.now() % CONFIG.time.liveTickMs);  // 距下个整点
+    setTimeout(function () { liveTick(); scheduleLive(); }, wait + 5);  // 到点刷新并续排
+  }
+  scheduleLive();                                        // 启动对齐定时器
 
-/* ============================================================
-   启动
-   ============================================================ */
-(function init(){
-  syncObsInputs();
-  setObsSource("默认", true);
+  /* ============================================================
+     事件绑定（S6：监听注册统一收口到一处；行为不变）
+     ============================================================ */
+  function bindEvents() {
+    locator.addEventListener('click', function () {        // 点整块胶囊
+      if (!locator.classList.contains('expanded')) {       // 收起态才触发
+        locator.classList.add('expanded');                 // 展开
+        syncLocatorInputs();                               // 同步输入框
+      }
+    });
+    closeBtn.addEventListener('click', function (e) {      // 点收起按钮
+      e.stopPropagation();                                 // 阻止冒泡
+      locator.classList.remove('expanded');                // 收起
+    });
+    inputLon.addEventListener('change', applyLocatorInputs); // 经度变更
+    inputLat.addEventListener('change', applyLocatorInputs); // 纬度变更
+    locateBtn.addEventListener('click', function (e) {     // 点定位按钮
+      e.stopPropagation();                                 // 阻止冒泡
+      locateBtn.disabled = true;                           // 禁用防重复
+      setObserverSource("定位中…");                         // 显示进行中
+      locateByIP().then(function (r) {                     // 定位
+        locateBtn.disabled = false;                        // 恢复按钮
+        if (!r) {                                          // 失败
+          setObserverSource(lastSource + " · 定位失败");       // 沿用上次来源（B18）
+          return;                                          // 返回
+        }
+        applySite(r.lat, r.lon, r.city ? "自动 · " + r.city : "自动", true);  // 统一写入
+      });
+    });
+    ctrl.play.addEventListener('click', togglePlay);       // 点播放按钮
+    ctrl.now.addEventListener('click', goLive);            // 点现在
+    ctrl.scrub.addEventListener('input', function () {     // 拖动进度条
+      state.playing = false;                               // 停止播放
+      state.live = false;                                  // 退出实时
+      cancelAnimationFrame(rafId);                         // 取消循环
+      ctrl.play.textContent = '▶ 播放';                     // 恢复文字
+      state.now = clamp(Number(ctrl.scrub.value), MIN_T, MAX_T);  // 读进度条值并夹取
+      refreshFrame();                                      // 重绘
+    });
+    for (let i = 0; i < ctrl.speedButtons.length; i++) {   // 遍历速度按钮
+      ctrl.speedButtons[i].addEventListener('click', function () {  // 点击
+        setSpeed(Number(this.dataset.s));
+      });
+    }
+    panelEl.addEventListener('mouseenter', function () { overPanel = true; clearTimeout(hideTimer); });  // 鼠标进面板
+    panelEl.addEventListener('mouseleave', function () { overPanel = false; scheduleHide(); });          // 鼠标出面板
+    panelEl.addEventListener('focusin',  function () { clearTimeout(hideTimer); });  // 焦点进入
+    panelEl.addEventListener('focusout', function () { scheduleHide(); });           // 焦点离开
+    document.addEventListener('mousemove', function () {   // 鼠标移动
+      if (pinned) return;                                  // 钉住时不管
+      setPanelHidden(false);                               // 显示面板
+      scheduleHide();                                      // 重排隐藏
+    });
+    ctrl.pin.addEventListener('click', function () {       // 点钉住
+      pinned = !pinned;                                    // 切换状态
+      this.classList.toggle('on', pinned);                 // 切换高亮
+      if (pinned) {                                        // 刚钉住
+        clearTimeout(hideTimer);                           // 清计时器
+        setPanelHidden(false);                             // 确保显示
+      } else {                                             // 解除钉住
+        scheduleHide();                                    // 重新开始计时
+      }
+    });
+    window.addEventListener('keydown', function (e) {       // 键盘快捷键
+      const target = e.target;                            // 事件目标
+      // 只在真正录入文本的控件里让位；range 滑块、按钮不拦快捷键
+      const typing = target && target.closest &&
+      target.closest('textarea, select, input:not([type="range"]):not([type="button"])');
+      if (typing) return;                                 // 文本输入中不抢键
 
-  // ?t=<Unix秒> 可把画面定格在某一刻，方便截图或分享；写坏了就退回"现在"
-  //   给了有效的 t 就关掉实时（定格是刻意的），没给就跟着真实时间走
-  const arg = new URLSearchParams(location.search).get("t");
-  const t = arg === null ? NaN : Number(arg);
-  if (Number.isFinite(t)) updateWindow(t);
-  state.now = clamp(Number.isFinite(t) ? t : Date.now() / 1000, MIN_T, MAX_T);
-  state.live = !Number.isFinite(t);
+      if (e.key === 'Escape') {                           // ESC：回到实时（等同点“现在”）
+        if (state.live) return;                           // 已经在实时，什么也不做
+        e.preventDefault();                               // 阻止浏览器默认行为（取消输入等）
+        goLive();                                         // 走与“现在”按钮同一条路
+        return;                                           // 结束
+      }
 
-  sizeCanvas();   // 先按实际显示宽度定好位图，再画这一帧（只画一次）
-  paint();
-  scheduleLive(); // 实时模式下，下一个 :00 / :30 整点再算一帧
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {   // 上下键：调速（档位步进，不循环）
+        e.preventDefault();                                // 阻止页面滚动/滑块原生动作
+        const idx = SPEED_STEPS.indexOf(state.speed);     // 当前档位下标
+        const next = e.key === 'ArrowUp'                  // 上键加快、下键减慢
+        ? Math.min(idx + 1, SPEED_STEPS.length - 1)
+        : Math.max(idx - 1, 0);
+        setSpeed(SPEED_STEPS[next]);                     // 走到相邻档位，顶档不回绕
+        setPanelHidden(false);                           // 亮出面板：不看高亮就不知道当前档位
+        scheduleHide();                                  // 重新计时，到点自动收回
+        return;
+      }
 
-  locateByIP();   // 后台问一次；问到就换，问不到就留在默认
-})();
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {  // 左右键：±10 分钟
+        e.preventDefault();                                // 阻止页面滚动/滑块原生微调
+        state.playing = false;                             // 手动微调：与拖滑块一致，先停播
+        state.live = false;                               // 手动调时间，退出实时
+        cancelAnimationFrame(rafId);                       // 取消播放循环
+        ctrl.play.textContent = '▶ 播放';                   // 按钮文字复位
+        const step = e.key === 'ArrowLeft' ? -600 : 600; // 步长 600 秒（10 分钟）
+        state.now = clamp(state.now + step, MIN_T, MAX_T);  // 夹取到窗口
+        ctrl.scrub.value = state.now;                     // 同步滑块位置
+        refreshFrame();                                   // 重绘
+      } else if (e.key === ' ' || e.code === 'Space') {   // 空格：播放/暂停
+        e.preventDefault();                               // 阻止空格滚动/按钮原生双击
+        togglePlay();                                     // 切换播放状态
+      }
+    });
+  }
 
-// 窗口尺寸变化：位图密度和显示宽度都得重定，否则换屏或拉伸后会发虚、错位
-window.addEventListener("resize", function(){
-  sizeCanvas();
-  paint();
-});
+  /* ============================================================
+     启动
+     ============================================================ */
+  (function init() {                                     // 启动 IIFE
+    bindEvents();                                      // 统一注册事件监听
+    const urlParams = new URLSearchParams(location.search);  // 解析 URL 参数
+    const rawT = urlParams.get('t');                     // 取 t 参数（时间 / 经纬度）
+    const tParts = (rawT || '').split('/');              // 斜杠分开：时间 / 经纬度
+    const rawStamp = (tParts[0] || '').trim();           // 时间那段
+    const rawSpot = (tParts[1] || '').trim();            // 经纬度那段（经度_纬度）
+    const tValue = rawT === null ? NaN : Number(rawStamp);  // 空串转 NaN
+    const T_MIN = 0, T_MAX = 4102444800;                 // 1970-01-01 ~ 2100-01-01
+    const tValid = rawT !== null && rawStamp !== ''       // 时间段非空
+      && Number.isFinite(tValue) && tValue > T_MIN && tValue < T_MAX;  // 有限且在范围内
 
-/* ============================================================
-   自检：按 F12 打开控制台能看到这几行。全部是可手算核对的量，
-   不依赖任何外部数据表；不想看可以整段删掉
-   ============================================================ */
-(function selfCheck(){
-  const sunJune = jdOf(Date.UTC(2026, 5, 21, 12) / 1000);
-  const sunDec  = jdOf(Date.UTC(2026, 11, 21, 12) / 1000);
-  console.info("[自检] GMST @ J2000 = " + gmstDeg(2451545.0).toFixed(4) + "°（应 ≈ 280.4606）");
-  console.info("[自检] 夏至太阳赤纬 = " + decOf(sunJune, true).toFixed(3) + "°（应 ≈ +23.44）");
-  console.info("[自检] 冬至太阳赤纬 = " + decOf(sunDec, true).toFixed(3) + "°（应 ≈ −23.44）");
+    if (tValid) {                                        // 只有合法 t → 定格模式
+      MIN_T = alignMinute(tValue - CONFIG.time.windowDaysBack    * 86400);  // 窗口以 t 为基准
+      MAX_T = alignMinute(tValue + CONFIG.time.windowDaysForward * 86400);  // 窗口以 t 为基准
+      ctrl.scrub.min = MIN_T;                            // 进度条左端
+      ctrl.scrub.max = MAX_T;                            // 进度条右端
+      state.now  = Math.floor(tValue);                   // 定格到 t
+      state.live = false;                                // 不跟实时
+    } else {                                             // 无 t → 实时模式
+      MIN_T = alignMinute(T_OPEN - CONFIG.time.windowDaysBack    * 86400);  // 窗口以现在为基准
+      MAX_T = alignMinute(T_OPEN + CONFIG.time.windowDaysForward * 86400);  // 窗口以现在为基准
+      ctrl.scrub.min = MIN_T;                            // 进度条左端
+      ctrl.scrub.max = MAX_T;                            // 进度条右端
+      state.now  = Math.floor(Date.now() / 1000);        // 从当前开始
+      state.live = true;                                 // 跟随实时
+    }
 
-  // 恒等式：λ = 赤经 − 恒星时 时，本地时角 OBS − λ 必须等于 gmst + OBS − 赤经
-  const t = Date.now() / 1000, jd = jdOf(t);
-  const H1 = mod360(gmstDeg(jd) + OBSERVER.lon - sunRa(jd));
-  const H2 = mod360(OBSERVER.lon - bodyLon(t, true));
-  const dH = Math.abs(mod360(H1 - H2 + 180) - 180);
-  console.info("[自检] 时角两种算法的差 = " + dH.toExponential(2) + "°（应 ≈ 0）");
-})();
-</script>
-</body>
-</html>
+    const linkSpot = parseLinkSpot(rawSpot);             // 链接里带的坐标（没有就空）
+
+    if (linkSpot) {                                      // 链接给了坐标：直接用，不查 IP
+      applySite(linkSpot.lat, linkSpot.lon, "链接 · 坐标", true);  // 写坐标 + 同步输入框
+    } else {                                             // 没带坐标：按老规矩自动定位
+      locateByIP().then(function (r) {                   // 自动定位（两种模式共用一份）
+        if (!r) return;                                  // 失败跳过
+        if (lastSource === "手动修正") return;             // 手动修正过不覆盖
+        applySite(r.lat, r.lon, r.city ? "自动 · " + r.city : "自动",  // 统一写入
+                  locator.classList.contains('expanded'));  // 胶囊展开时才同步输入框
+      });                                                // 自动定位结束
+    }                                                    // 分支结束
+
+    refreshFrame();                                      // 首帧
+    scheduleHide();                                      // 启动隐藏计时
+
+    const _w = stage.clientWidth, _h = stage.clientHeight;  // 当前画布尺寸
+    const sx = Math.max(1, _w / CONFIG.layout.baseWidth);      // X 缩放
+    const sy = Math.max(1, _h / CONFIG.layout.baseHeight);     // Y 缩放
+    console.info('[布局] 画布 ' + _w + '×' + _h          // 打印布局信息
+      + '，scaleX=' + sx.toFixed(2) + ' scaleY=' + sy.toFixed(2)  // 缩放比例
+      + '，地平线 ' + LAYOUT.hz.toFixed(0) + 'px（整圈 360°）'  // 地平线实际长度
+      + '，垂直 1°=' + LAYOUT.ppdY.toFixed(2) + 'px（画布顶约 140°）');  // 垂直实际比例
+  })();
+</script>                                                <!-- 主脚本结束 -->
+
+</body>                                                  <!-- 页面可见内容结束 -->
+</html>                                                  <!-- 文档结束 -->
