@@ -150,9 +150,7 @@
    数据：仓库 Event Time Case 的两个时间戳文件（与皮肤同源）
    ============================================================ */
 /* === DATA SUN BEGIN === */
-const SUN_RAW = `1796719740Sunset
-1796772180Sunrise
-1796806140Sunset
+const SUN_RAW = `1796806140Sunset
 1796858640Sunrise
 1796892540Sunset
 1796945100Sunrise
@@ -161,13 +159,13 @@ const SUN_RAW = `1796719740Sunset
 1797065340Sunset
 1797118020Sunrise
 1797151740Sunset
-1797204420Sunrise`;
+1797204420Sunrise
+1797238140Sunset
+1797290880Sunrise`;
 /* === DATA SUN END === */
 
 /* === DATA MOON BEGIN === */
-const MOON_RAW = `1796716200Moonset
-1796773500Moonrise
-1796805360Moonset
+const MOON_RAW = `1796805360Moonset
 1796863020Moonrise
 1796894940Moonset
 1796952120Moonrise
@@ -176,7 +174,9 @@ const MOON_RAW = `1796716200Moonset
 1797074880Moonset
 1797129060Moonrise
 1797165000Moonset
-1797217080Moonrise`;
+1797217080Moonrise
+1797255120Moonset
+1797304920Moonrise`;
 /* === DATA MOON END === */
 
 function parseEvents(raw){
